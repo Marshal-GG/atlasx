@@ -76,7 +76,8 @@ It checks two kinds of reference:
 
 - **links** to files in the repository, such as `[the guide](docs/guide.md)`;
 - **file paths written as code**, such as `app/main.py` or `app/main.py:42`, when the path starts
-  with a top-level folder of the repository.
+  with a top-level folder of the repository. Paths starting with `./` or `../` are checked from
+  the document's folder, just like links. Paths that leave the repository are skipped.
 
 It skips web links, anchors, code blocks, paths ignored by git (such as build output), changelogs,
 logs and files in an `archive` folder.
