@@ -125,9 +125,8 @@ def check_file(
 ) -> list[Finding]:
     """The references to missing files in one Markdown file, [doc] relative to [root].
 
-    [tops] are the names of the folders at the top of [root]: a path written as
-    code is checked only when it starts with one of them, so an example such as
-    ``path/to/file.py`` is not taken for a missing file.
+    Unless a code path starts with ./ or ../, it must start with one of the
+    top-level folders in [tops], so examples such as ``path/to/file.py`` are skipped.
     """
     try:
         text = (root / doc).read_text(encoding="utf-8")
@@ -180,9 +179,15 @@ def check_file(
             continue
         for match in _CODE.finditer(line):
             path = _code_path(match.group(1), tops)
-            if path is None or _present(tree, folder, path):
+            if path is None:
                 continue
-            add(number, path, "code")
+            if path.startswith(("./", "../")):
+                # The doc's folder is already in the resolved path. Don't try it twice.
+                resolved = _resolve(root, base, path)
+                if resolved is not None and not _present(tree, "", resolved):
+                    add(number, resolved, "code")
+            elif not _present(tree, folder, path):
+                add(number, path, "code")
     return findings
 
 
@@ -222,8 +227,12 @@ def _code_path(span: str, tops: set[str]) -> str | None:
     text = _LOCATION.sub("", span.strip())
     if not _PATH.match(text):
         return None
-    text = text.removeprefix("./")
     parts = text.rstrip("/").split("/")
+    if parts[0] in (".", ".."):
+        # Allow navigation, but still skip shortened examples such as ./src/.../app.py.
+        if any(part.startswith("...") and set(part) == {"."} for part in parts):
+            return None
+        return text
     if parts[0] not in tops or any(set(part) == {"."} for part in parts):
         return None
     return text.rstrip("/")
