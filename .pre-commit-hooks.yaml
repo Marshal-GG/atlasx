@@ -1,0 +1,7 @@
+- id: atlasx
+  name: atlasx
+  description: Find references to files that no longer exist in Markdown docs.
+  entry: atlasx check
+  language: python
+  pass_filenames: false
+  always_run: true

@@ -4,6 +4,8 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+- atlasx runs as a [pre-commit](https://pre-commit.com) hook, `id: atlasx`, on the whole
+  repository on every commit.
 - A link whose text wraps onto the next line of a paragraph, such as `[development` then
   `guide](docs/guide.md)`, is checked, and reported on the line that holds its target.
 
