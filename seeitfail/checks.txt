@@ -51,6 +51,16 @@ expect: FAILED tests/test_check.py::test_code_that_is_not_a_repository_path_is_s
     if any(set(part) == {"."} for part in parts):
 --- end
 
+=== explicit code paths start at the doc
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_explicit_code_paths_start_at_the_doc
+--- old
+                resolved = _resolve(root, base, path)
+--- new
+                resolved = _resolve(root, root, path)
+--- end
+
 === a link out of the repository is skipped
 file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
