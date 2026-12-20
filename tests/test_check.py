@@ -96,6 +96,44 @@ def test_a_path_relative_to_the_doc_counts_as_present(tmp_path):
     assert found(tmp_path) == []
 
 
+def test_explicit_code_paths_start_at_the_doc(tmp_path):
+    write(
+        tmp_path,
+        "docs/guide.md",
+        "`./images/plan.png` and `./intro.md`\n"
+        "`../src/app.py:42` and `../src/gone.py#L1-L3`\n"
+        "`./assets/../old/` and `../../outside.py`\n",
+    )
+    write(tmp_path, "docs/intro.md")
+    write(tmp_path, "src/app.py")
+    assert found(tmp_path) == [
+        ("docs/guide.md", 1, "docs/images/plan.png", "code"),
+        ("docs/guide.md", 2, "src/gone.py", "code"),
+        ("docs/guide.md", 3, "docs/old", "code"),
+    ]
+    assert found(tmp_path, links_only=True) == []
+
+
+def test_explicit_code_paths_do_not_fall_back_to_another_folder(tmp_path):
+    write(tmp_path, "docs/guide.md", "`./images/a.png` and `../src/b.py`\n")
+    write(tmp_path, "images/a.png")
+    write(tmp_path, "docs/src/b.py")
+    assert found(tmp_path) == [
+        ("docs/guide.md", 1, "docs/images/a.png", "code"),
+        ("docs/guide.md", 1, "src/b.py", "code"),
+    ]
+
+
+def test_explicit_code_paths_keep_the_usual_exceptions(tmp_path):
+    write(
+        tmp_path,
+        "docs/guide.md",
+        "`./images/.../a.png` `../src/*.py` `../src/app.AppID`\n[`./missing.md`](missing.md)\n",
+    )
+    write(tmp_path, "src/app")
+    assert found(tmp_path) == [("docs/guide.md", 2, "docs/missing.md", "link")]
+
+
 def test_fenced_code_blocks_are_skipped(tmp_path):
     write(
         tmp_path,
