@@ -6,6 +6,7 @@ import argparse
 import dataclasses
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 from atlasx import colour
@@ -23,6 +24,32 @@ def summary(findings: list[Finding], total: int) -> str:
         "1 reference to a missing file" if count == 1 else f"{count} references to missing files"
     )
     return f"{found} in {len({finding.doc for finding in findings})} of {files}"
+
+
+def _settings(path: Path) -> tuple[tuple[str, ...], bool]:
+    """Read the extra excludes and links-only setting from the checked repository."""
+    try:
+        with path.open("rb") as file:
+            tool = tomllib.load(file).get("tool", {})
+    except FileNotFoundError:
+        return (), False
+
+    if not isinstance(tool, dict):
+        raise ValueError("tool must be a table")
+    settings = tool.get("atlasx", {})
+    if not isinstance(settings, dict):
+        raise ValueError("tool.atlasx must be a table")
+    for key in settings:
+        if key not in ("exclude", "links-only"):
+            raise ValueError(f"unknown setting in [tool.atlasx]: {key}")
+
+    exclude = settings.get("exclude", [])
+    if not isinstance(exclude, list) or not all(isinstance(glob, str) for glob in exclude):
+        raise ValueError("tool.atlasx.exclude must be a list of strings")
+    links_only = settings.get("links-only", False)
+    if not isinstance(links_only, bool):
+        raise ValueError("tool.atlasx.links-only must be true or false")
+    return tuple(exclude), links_only
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -64,7 +91,14 @@ def main(argv: list[str] | None = None) -> int:
     if not root.is_dir():
         print(f"atlasx: {args.root} is not a folder", file=sys.stderr)
         return 2
-    findings, total = check(root, DEFAULT_EXCLUDES + tuple(args.exclude), args.links_only)
+    config = root / "pyproject.toml"
+    try:
+        exclude, links_only = _settings(config)
+    except (OSError, ValueError) as error:
+        print(f"atlasx: {config}: {error}", file=sys.stderr)
+        return 2
+    excludes = DEFAULT_EXCLUDES + exclude + tuple(args.exclude)
+    findings, total = check(root, excludes, links_only or args.links_only)
     if args.json:
         print(json.dumps([dataclasses.asdict(finding) for finding in findings], indent=2))
     else:
