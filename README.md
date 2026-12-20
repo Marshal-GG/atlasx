@@ -105,6 +105,20 @@ run `pipx install atlasx`, then `atlasx check`.
 
 For example: `atlasx check --root ../website --exclude "drafts/*"`.
 
+To share settings between local runs and CI, add a `[tool.atlasx]` table to `pyproject.toml`
+at the root of the repository being checked (the folder selected by `--root`).
+
+```toml
+[tool.atlasx]
+exclude = ["drafts/*", "notes/*"]
+links-only = true
+```
+
+Both settings are optional. Each `--exclude` adds a glob to the configured and built-in
+exclusions. Either `--links-only` or `links-only = true` turns on link-only checks.
+Invalid TOML, unknown settings in `[tool.atlasx]` and values of the wrong type cause
+`atlasx check` to print an error and exit with status 2.
+
 With `--json`, each finding is an object:
 
 ```json

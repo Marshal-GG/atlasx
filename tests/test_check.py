@@ -202,6 +202,65 @@ def test_a_root_that_is_not_a_folder_is_refused(tmp_path, capsys):
     assert "is not a folder" in capsys.readouterr().err
 
 
+def test_excludes_from_the_root_add_to_defaults_and_command_line_globs(tmp_path, capsys):
+    write(tmp_path, "pyproject.toml", '[tool.atlasx]\nexclude = ["drafts/*", "notes/*"]\n')
+    for doc in ("CHANGELOG.md", "drafts/a.md", "notes/b.md", "local.md", "preview.md", "README.md"):
+        write(tmp_path, doc, "[x](gone.md)\n")
+    args = ["check", "--root", str(tmp_path), "--exclude", "local.md", "--exclude", "preview.md"]
+    assert main(args) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "README.md:1: gone.md does not exist",
+        "1 reference to a missing file in 1 of 1 Markdown file",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("config", "flags"),
+    [
+        ("[tool.atlasx]\nlinks-only = true", []),
+        ("[tool.atlasx]\nlinks-only = false", ["--links-only"]),
+    ],
+)
+def test_either_source_can_enable_links_only(tmp_path, capsys, config, flags):
+    write(tmp_path, "pyproject.toml", config)
+    write(tmp_path, "src/app.py")
+    write(tmp_path, "README.md", "`src/gone.py` [x](gone.md)\n")
+    assert main(["check", "--root", str(tmp_path), "--json", *flags]) == 1
+    assert json.loads(capsys.readouterr().out) == [
+        {"doc": "README.md", "line": 1, "target": "gone.md", "kind": "link"}
+    ]
+
+
+def test_unrelated_settings_do_not_change_the_checks(tmp_path, capsys):
+    write(tmp_path, "pyproject.toml", '[tool.other]\nexclude = ["*.md"]\nlinks-only = true\n')
+    write(tmp_path, "src/app.py")
+    write(tmp_path, "README.md", "`src/gone.py`\n")
+    assert main(["check", "--root", str(tmp_path)]) == 1
+    assert "src/gone.py does not exist" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("config", "problem"),
+    [
+        ("[tool.atlasx", "pyproject.toml"),
+        ("tool = 1", "tool"),
+        ("[tool]\natlasx = false", "tool.atlasx"),
+        ('[tool.atlasx]\nexclude = "*.md"', "exclude"),
+        ('[tool.atlasx]\nexclude = ["*.md", 1]', "exclude"),
+        ('[tool.atlasx]\nlinks-only = "false"', "links-only"),
+        ("[tool.atlasx]\nlinks-only = 1", "links-only"),
+        ("[tool.atlasx]\nlinks_only = true", "links_only"),
+    ],
+)
+def test_invalid_settings_are_reported_on_stderr(tmp_path, capsys, config, problem):
+    write(tmp_path, "pyproject.toml", config)
+    assert main(["check", "--root", str(tmp_path), "--json", "--links-only"]) == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "pyproject.toml" in output.err
+    assert problem in output.err
+
+
 def test_a_name_inside_an_existing_package_is_not_a_missing_file(tmp_path):
     write(tmp_path, "internal/layout/layout.go")
     write(
