@@ -25,7 +25,8 @@ Each file is read line by line:
 2. **A line holding `atlasx: ignore` is skipped.** Write it as an HTML comment, which does not show
    on the page: `<!-- atlasx: ignore -->`.
 3. **Links are read:** `[text](target)`, images, and reference definitions such as `[guide]: target`
-   at the start of a line.
+   at the start of a line. A link whose text wraps onto the next line of a paragraph is read too,
+   on the line that holds its target.
 4. **Paths written as code are read:** text between backticks that looks like a path, such as
    `app/main.py`.
 
