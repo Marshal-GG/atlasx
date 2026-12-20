@@ -80,6 +80,7 @@ class Tree:
         self.root = root
         self.files: set[str] = set()
         self.folders: set[str] = set()
+        self.casefolded_paths: set[str] = set()
         with ThreadPoolExecutor(max_workers=2) as pool:
             listing = pool.submit(_git_files, root, "--cached", "--others", "--exclude-standard")
             # Deleted but not yet committed: git still lists it, the disk no longer has it.
@@ -97,10 +98,14 @@ class Tree:
             for end in range(1, len(parts)):
                 self.folders.add("/".join(parts[:end]))
 
+        self.casefolded_paths = {name.casefold() for name in self.files | self.folders}
+
     def exists(self, relative: str) -> bool:
         """Whether [relative], a path from the root with forward slashes, exists."""
         if relative in self.files or relative in self.folders or relative in ("", "."):
             return True
+        if relative.casefold() in self.casefolded_paths:
+            return False
         return (self.root / relative).exists()
 
 

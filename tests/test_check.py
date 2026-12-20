@@ -412,3 +412,19 @@ def test_json_and_github_format_together_are_refused(tmp_path, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "--json cannot be combined with --format github" in captured.err
+
+
+def test_git_paths_reject_case_mismatches_even_on_case_insensitive_disks(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from atlasx.check import Tree
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "Docs").mkdir()
+    (tmp_path / "Docs" / "Setup.md").write_text("# Setup\n", encoding="utf-8")
+    tree = Tree(tmp_path)
+    monkeypatch.setattr(Path, "exists", lambda self: True)
+    assert tree.exists("Docs/Setup.md")
+    assert not tree.exists("Docs/setup.md")
+    assert not tree.exists("docs")
+    assert tree.exists("untracked-output.html")
