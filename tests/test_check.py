@@ -272,3 +272,37 @@ def test_the_command_colours_only_when_asked(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")
     main(["check", "--root", str(tmp_path), "--json"])
     assert "\x1b" not in capsys.readouterr().out
+
+
+def test_the_command_prints_github_annotations(tmp_path, capsys):
+    write(tmp_path, "README.md", "[x](gone.md)\n")
+    assert main(["check", "--root", str(tmp_path), "--format", "github"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "::error file=README.md,line=1::gone.md does not exist",
+        "1 reference to a missing file in 1 of 1 Markdown file",
+    ]
+
+
+def test_github_annotations_escape_the_file_name(tmp_path, capsys):
+    write(tmp_path, "docs/100%,old.md", "[x](gone.md)\n")
+    assert main(["check", "--root", str(tmp_path), "--format", "github"]) == 1
+    assert capsys.readouterr().out.splitlines()[0] == (
+        "::error file=docs/100%25%2Cold.md,line=1::docs/gone.md does not exist"
+    )
+
+
+def test_github_format_with_nothing_missing_prints_only_the_count(tmp_path, capsys):
+    write(tmp_path, "README.md", "[x](docs/a.md)\n")
+    write(tmp_path, "docs/a.md")
+    assert main(["check", "--root", str(tmp_path), "--format", "github"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "No references to missing files in 2 Markdown files"
+    ]
+
+
+def test_json_and_github_format_together_are_refused(tmp_path, capsys):
+    write(tmp_path, "README.md", "[x](gone.md)\n")
+    assert main(["check", "--root", str(tmp_path), "--json", "--format", "github"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--json cannot be combined with --format github" in captured.err

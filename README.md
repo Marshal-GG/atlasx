@@ -101,6 +101,7 @@ run `pipx install atlasx`, then `atlasx check`.
 | `--exclude GLOB` | Skip matching Markdown files, at the top of the repository or in any folder. You can give it more than once. |
 | `--links-only` | Check links only, not paths written as code. |
 | `--json` | Print the findings as JSON instead. |
+| `--format FORMAT` | `text` (the default), or `github` for one `::error` annotation per finding, which GitHub Actions shows on the pull request. Cannot be combined with `--json`. |
 
 For example: `atlasx check --root ../website --exclude "drafts/*"`.
 
