@@ -392,7 +392,8 @@ def _index(args: argparse.Namespace) -> int:
             return 1
         print(f"{settings.index} is up to date: {counts}")
         return 0
-    print(f"Wrote {settings.index}: {counts} ({changes}) in {seconds:.2f}s")
+    said = f"Wrote {settings.index}" if done.written else f"{settings.index} was up to date"
+    print(f"{said}: {counts} ({changes}) in {seconds:.2f}s")
     for name in unreadable:
         print(f"  not read as Python: {name}: {index['python'][name]['error']}")
     return 0

@@ -192,11 +192,13 @@ def test_dependents_of_a_name_import_it_or_import_its_module_and_use_it(tmp_path
             "core.py": CORE + "def helper():\n    pass\n",
             "named.py": "from core import Tree\n",
             "uses.py": "import core\nx = core.Tree()\n",
+            "alias.py": "import core as c\nx = c.Tree()\n",
             "other.py": "import core\ncore.helper()\n",
+            "elsewhere.py": "import core\nfrom shapes import Tree\nTree()\ncore.helper()\n",
         },
     )
     answer = questions.dependents(known(tmp_path), "Tree")
-    assert files_of(answer) == ["named.py", "uses.py"]
+    assert files_of(answer) == ["alias.py", "named.py", "uses.py"]
 
 
 def test_dependents_follow_a_name_through_the_package_that_imports_it(tmp_path):
@@ -212,6 +214,20 @@ def test_dependents_follow_a_name_through_the_package_that_imports_it(tmp_path):
     answer = questions.dependents(known(tmp_path), "pkg.core.Tree")
     assert files_of(answer) == ["app.py", "cli.py", "pkg/__init__.py"]
     assert "(which has it from pkg.core)" in answer.rows[0]["what"]
+
+
+def test_a_star_import_takes_only_what_all_lists(tmp_path):
+    write(
+        tmp_path,
+        {
+            "core.py": CORE + "def _hidden():\n    pass\n",
+            "shapes.py": "__all__ = ['Circle']\nfrom core import Tree\nclass Circle:\n    pass\n",
+            "everything.py": "from core import *\n",
+            "listed.py": "from shapes import *\n",
+        },
+    )
+    assert files_of(questions.dependents(known(tmp_path), "Tree")) == ["everything.py", "shapes.py"]
+    assert files_of(questions.dependents(known(tmp_path), "_hidden")) == []
 
 
 def test_dependents_of_a_method_must_use_its_name(tmp_path):
@@ -375,6 +391,12 @@ def test_duplicates_are_functions_and_classes_defined_in_two_files(tmp_path):
     assert answer.summary == "2 names defined in more than one file"
     narrowed = questions.duplicates(known(tmp_path), "SIZE")
     assert narrowed.summary == "1 name matching SIZE defined in more than one file"
+
+
+def test_overloads_in_one_file_are_one_row(tmp_path):
+    overloads = "def run():\n    pass\ndef run():\n    pass\n"
+    write(tmp_path, {"a.py": overloads, "b.py": overloads})
+    assert places(questions.duplicates(known(tmp_path))) == [("a.py", 1), ("b.py", 1)]
 
 
 def test_two_definitions_in_one_file_are_not_duplicates(tmp_path):

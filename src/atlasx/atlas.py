@@ -87,6 +87,8 @@ class Refresh:
     """The files that were in the index and are gone."""
     kept: int = 0
     """How many files were unchanged and not read again."""
+    written: bool = False
+    """Whether the index was written, which it is only when it moved."""
 
     @property
     def changed(self) -> bool:
@@ -182,6 +184,7 @@ def refresh(root: Path, settings: Settings, write: bool = True) -> Refresh:
 
     if write and (done.changed or render(old) != render(done.index)):
         save(path, done.index, root / DEFAULT_INDEX == path)
+        done.written = True
     return done
 
 
@@ -219,11 +222,15 @@ def _python_entry(name: str, data: bytes) -> dict:
     tree = _parse(data)
     if tree is None:
         return {"error": _why_unreadable(data)}
-    return {
+    entry = {
         "defines": definitions(tree),
         "imports": imports(tree),
         "uses": uses(tree),
     }
+    listed = exports(tree)
+    if listed is not None:
+        entry["all"] = listed
+    return entry
 
 
 def _why_unreadable(data: bytes) -> str:
@@ -273,27 +280,72 @@ def definitions(tree: ast.Module) -> list[list]:
 
 
 def imports(tree: ast.Module) -> list[list]:
-    """``[module, level, names, line]`` for every import, inside functions too.
+    """``[module, level, names, line, bound]`` for every import, inside functions too.
 
-    ``import a.b`` gives ``["a.b", 0, [], line]``; ``from ..a import b, c`` gives
-    ``["a", 2, ["b", "c"], line]``.
+    [names] holds ``[name, bound]`` for each name a ``from`` import takes, [bound] being the
+    name the importing code calls it by; for a plain ``import``, the module's own [bound] is
+    the last item instead.  ``import a.b`` gives ``["a.b", 0, [], line, "a.b"]``, as the
+    code reaches it as ``a.b``; ``import a.b as c`` gives ``["a.b", 0, [], line, "c"]``; and
+    ``from ..a import b as c`` gives ``["a", 2, [["b", "c"]], line, None]``.
     """
     found: list[list] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            found += [[alias.name, 0, [], node.lineno] for alias in node.names]
+            found += [
+                [alias.name, 0, [], node.lineno, alias.asname or alias.name] for alias in node.names
+            ]
         elif isinstance(node, ast.ImportFrom):
-            names = [alias.name for alias in node.names]
-            found.append([node.module or "", node.level, names, node.lineno])
+            names = [[alias.name, alias.asname or alias.name] for alias in node.names]
+            found.append([node.module or "", node.level, names, node.lineno, None])
     return sorted(found, key=lambda item: (item[3], item[0], item[1]))
+
+
+def exports(tree: ast.Module) -> list[str] | None:
+    """The names ``__all__`` lists at the top of the module, or None when it lists none.
+
+    They are what ``from module import *`` takes.  None also when ``__all__`` is not a plain
+    list of names, so that nothing is left out on a guess.
+    """
+    listed: list[str] | None = None
+    for node in _module_level(tree.body):
+        if isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if not any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
+                continue
+            listed = _listed(node.value)
+            if listed is None:
+                return None
+        elif (
+            isinstance(node, ast.AugAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "__all__"
+        ):
+            more = _listed(node.value)
+            if listed is None or more is None:
+                return None
+            listed += more
+    return sorted(set(listed)) if listed is not None else None
+
+
+def _listed(value: ast.expr | None) -> list[str] | None:
+    if not isinstance(value, ast.List | ast.Tuple):
+        return None
+    names = [
+        element.value
+        for element in value.elts
+        if isinstance(element, ast.Constant) and isinstance(element.value, str)
+    ]
+    return names if len(names) == len(value.elts) else None
 
 
 _BY_NAME = frozenset({"getattr", "hasattr", "setattr", "delattr"})
 
 
 def uses(tree: ast.Module) -> list[str]:
-    """Every name the code reads: names, attributes, and names given as text.
+    """Every name the code reads: names, attributes, dotted names, and names given as text.
 
+    ``core.Tree.exists()`` gives ``core``, ``Tree``, ``exists``, ``core.Tree`` and
+    ``core.Tree.exists``: the dotted names tell which module a name was reached through.
     Text counts only where it stands for a name: the name in ``getattr(x, "name")`` and its
     kin, and each name listed in ``__all__``.  Other text, such as test data, is not code.
     """
@@ -303,6 +355,9 @@ def uses(tree: ast.Module) -> list[str]:
             found.add(node.id)
         elif isinstance(node, ast.Attribute):
             found.add(node.attr)
+            dotted = _dotted(node)
+            if dotted is not None:
+                found.add(dotted)
         elif (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
@@ -317,6 +372,18 @@ def uses(tree: ast.Module) -> list[str]:
                 if isinstance(value, ast.List | ast.Tuple):
                     found.update(_text_names(value.elts))
     return sorted(found)
+
+
+def _dotted(node: ast.expr) -> str | None:
+    """``a.b.c`` for an attribute reached from a plain name, or None."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    parts.append(node.id)
+    return ".".join(reversed(parts))
 
 
 def _text_names(nodes: list[ast.expr]) -> set[str]:

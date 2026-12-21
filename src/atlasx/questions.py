@@ -45,6 +45,9 @@ class Edge:
     empty when the module itself is imported."""
     written: str
     """The import as written, such as ``pkg.core`` or ``..core``."""
+    reached_as: str | None
+    """What the importing code calls the module, when it imports the module itself:
+    ``core`` for ``from pkg import core``, ``pkg.core`` for ``import pkg.core``."""
 
 
 @dataclass
@@ -99,6 +102,8 @@ class Atlas:
         }
         self.roots = {name: self._root(name) for name in self.files}
         self.modules = {name: self._module(name) for name in self.files}
+        self._all_roots = sorted(set(self.roots.values()))
+        self._elsewhere: dict[str, str | None] = {}
         self.definitions = [
             Definition(name, qualname, kind, line)
             for name, entry in sorted(self.python.items())
@@ -151,23 +156,29 @@ class Atlas:
         own = self._file(dotted, self.roots[importer])
         if own is not None or dotted.split(".")[0] in _STANDARD_LIBRARY:
             return own
-        found = {self._file(dotted, root) for root in set(self.roots.values())} - {None}
-        return found.pop() if len(found) == 1 else None
+        if dotted not in self._elsewhere:
+            found = {self._file(dotted, root) for root in self._all_roots} - {None}
+            self._elsewhere[dotted] = found.pop() if len(found) == 1 else None
+        return self._elsewhere[dotted]
 
     def _edges(self) -> list[Edge]:
         edges: list[Edge] = []
         for importer, entry in sorted(self.python.items()):
-            for module, level, names, line in entry.get("imports", ()):
+            for module, level, names, line, bound in entry.get("imports", ()):
                 written = "." * level + module
-                for target, imported in self._targets(importer, module, level, names):
+                reached = self._targets(importer, module, level, names, bound)
+                for target, imported, reached_as in reached:
                     if target != importer:
-                        edges.append(Edge(importer, target, line, tuple(imported), written))
+                        edges.append(
+                            Edge(importer, target, line, tuple(imported), written, reached_as)
+                        )
         return edges
 
     def _targets(
-        self, importer: str, module: str, level: int, names: list[str]
-    ) -> list[tuple[str, list[str]]]:
-        """The files one import reaches, each with the names imported from it.
+        self, importer: str, module: str, level: int, names: list[list[str]], bound: str | None
+    ) -> list[tuple[str, list[str], str | None]]:
+        """The files one import reaches, each with the names imported from it and what the
+        code calls the module, when it is the module that is imported.
 
         ``from pkg import core`` reaches ``pkg/__init__.py`` and, when ``core`` is a module,
         ``pkg/core.py``: it imports both.
@@ -185,7 +196,7 @@ class Atlas:
         else:
             if not names:
                 found = self._absolute(importer, module)
-                return [(found, [])] if found else []
+                return [(found, [], bound)] if found else []
             package = self._absolute(importer, module)
             if package is not None and package.endswith("/__init__.py"):
                 base = posixpath.dirname(package)
@@ -198,16 +209,16 @@ class Atlas:
                 def find(dotted: str) -> str | None:
                     return self._absolute(importer, f"{module}.{dotted}")
 
-        reached: list[tuple[str, list[str]]] = []
+        reached: list[tuple[str, list[str], str | None]] = []
         plain: list[str] = []
-        for name in names:
+        for name, called in names:
             submodule = find(name) if name != "*" else None
             if submodule is not None:
-                reached.append((submodule, []))
+                reached.append((submodule, [], called))
             else:
                 plain.append(name)
         if package is not None:
-            reached.insert(0, (package, plain))
+            reached.insert(0, (package, plain, None))
         return reached
 
     # What a file is
@@ -307,10 +318,20 @@ class Atlas:
         last = definition.parts[-1]
         providers = {definition.file: self.modules[definition.file]}
         queue = [definition.file]
+
+        def takes(edge: Edge, provider: str) -> bool:
+            """Whether [edge] imports [owner] by name, or with ``*`` from a module giving it."""
+            if owner in edge.names:
+                return True
+            if "*" not in edge.names:
+                return False
+            listed = self.python[provider].get("all")
+            return owner in listed if listed is not None else not owner.startswith("_")
+
         while queue:
             provider = queue.pop()
             for edge in self.into.get(provider, ()):
-                if (owner in edge.names or "*" in edge.names) and edge.importer not in providers:
+                if takes(edge, provider) and edge.importer not in providers:
                     providers[edge.importer] = self.modules[edge.importer]
                     queue.append(edge.importer)
 
@@ -320,9 +341,11 @@ class Atlas:
                 if edge.importer == definition.file or edge.importer in found:
                     continue
                 uses = set(self.python[edge.importer].get("uses", ()))
-                if owner in edge.names or "*" in edge.names:
+                if owner in edge.names:
                     how = f"imports {owner} from {module or edge.written}"
-                elif not edge.names and owner in uses:
+                elif takes(edge, provider):
+                    how = f"imports * from {module or edge.written}, {owner} with it"
+                elif edge.reached_as and f"{edge.reached_as}.{owner}" in uses:
                     how = f"imports {module or edge.written} and uses {owner}"
                 else:
                     continue
@@ -554,11 +577,17 @@ def duplicates(atlas: Atlas, text: str = "") -> Answer:
     order = sorted(twice, key=lambda name: (-len({d.file for d in twice[name]}), name))
     rows = []
     for name in order:
-        found = twice[name]
-        count = len({definition.file for definition in found})
-        for definition in found:
+        # One row for each file, at its first definition: overloads in one file are one name.
+        first: dict[str, Definition] = {}
+        for definition in twice[name]:
+            first.setdefault(definition.file, definition)
+        for definition in first.values():
             rows.append(
-                _row(definition.file, definition.line, f"{definition.kind} {name} ({count} files)")
+                _row(
+                    definition.file,
+                    definition.line,
+                    f"{definition.kind} {name} ({len(first)} files)",
+                )
             )
     scope = f" matching {text}" if text else ""
     summary = f"{_plural(len(twice), 'name')}{scope} defined in more than one file"

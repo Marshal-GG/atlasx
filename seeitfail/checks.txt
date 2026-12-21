@@ -782,9 +782,9 @@ file: src/atlasx/atlas.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
 expect: FAILED tests/test_atlas.py::test_a_relative_import_keeps_its_level
 --- old
-            found.append([node.module or "", node.level, names, node.lineno])
+            found.append([node.module or "", node.level, names, node.lineno, None])
 --- new
-            found.append([node.module or "", 0, names, node.lineno])
+            found.append([node.module or "", 0, names, node.lineno, None])
 --- end
 
 === atlas: a name given to getattr counts as a use
@@ -1057,10 +1057,10 @@ cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
 expect: FAILED tests/test_questions.py::test_importing_a_module_from_its_package_reaches_both
 --- old
             if submodule is not None:
-                reached.append((submodule, []))
+                reached.append((submodule, [], called))
 --- new
             if False:
-                reached.append((submodule, []))
+                reached.append((submodule, [], called))
 --- end
 
 === questions: an import two files could satisfy is left out
@@ -1068,9 +1068,9 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
 expect: FAILED tests/test_questions.py::test_an_import_two_files_could_satisfy_is_left_out
 --- old
-        return found.pop() if len(found) == 1 else None
+            self._elsewhere[dotted] = found.pop() if len(found) == 1 else None
 --- new
-        return sorted(found)[0] if found else None
+            self._elsewhere[dotted] = sorted(found)[0] if found else None
 --- end
 
 === questions: another import folder is tried
@@ -1078,9 +1078,9 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
 expect: FAILED tests/test_questions.py::test_a_module_in_another_import_folder_is_found_when_only_one_has_it
 --- old
-        found = {self._file(dotted, root) for root in set(self.roots.values())} - {None}
+            found = {self._file(dotted, root) for root in self._all_roots} - {None}
 --- new
-        found = set()
+            found = set()
 --- end
 
 === questions: the standard library is looked for only in the importer's folder
@@ -1160,9 +1160,9 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
 expect: FAILED tests/test_questions.py::test_dependents_of_a_name_import_it_or_import_its_module_and_use_it
 --- old
-                elif not edge.names and owner in uses:
+                elif edge.reached_as and f"{edge.reached_as}.{owner}" in uses:
 --- new
-                elif not edge.names:
+                elif edge.reached_as:
 --- end
 
 === questions: dependents follow a name through a package
@@ -1590,4 +1590,112 @@ expect: FAILED tests/test_mcp.py::test_the_server_speaks_over_standard_input_and
             writer.write(json.dumps(reply, ensure_ascii=False).encode("utf-8") + b"\n")
 --- new
             writer.write(json.dumps(reply, ensure_ascii=False).encode("latin-1", "replace") + b"\n")
+--- end
+
+=== atlas: __all__ is kept as what a star import takes
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_names_in_all_are_kept_as_what_a_star_import_takes
+--- old
+    listed = exports(tree)
+    if listed is not None:
+        entry["all"] = listed
+--- new
+    listed = exports(tree)
+    if False:
+        entry["all"] = listed
+--- end
+
+=== atlas: __all__ that is not a plain list is not guessed
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_names_in_all_are_kept_as_what_a_star_import_takes
+--- old
+            listed = _listed(node.value)
+            if listed is None:
+                return None
+--- new
+            listed = _listed(node.value) or []
+--- end
+
+=== atlas: what is added to __all__ is kept
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_names_in_all_are_kept_as_what_a_star_import_takes
+--- old
+            listed += more
+--- new
+            listed += []
+--- end
+
+=== atlas: an import keeps what the code calls it
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_imports_inside_functions_are_read
+--- old
+                [alias.name, 0, [], node.lineno, alias.asname or alias.name]
+--- new
+                [alias.name, 0, [], node.lineno, alias.name]
+--- end
+
+=== atlas: dotted names are kept among the names used
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_names_used_include_attributes_and_names_given_as_text
+--- old
+            if dotted is not None:
+                found.add(dotted)
+--- new
+            if False:
+                found.add(dotted)
+--- end
+
+=== questions: a module import counts only for a name reached through it
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_name_import_it_or_import_its_module_and_use_it
+--- old
+                elif edge.reached_as and f"{edge.reached_as}.{owner}" in uses:
+--- new
+                elif edge.reached_as and owner in uses:
+--- end
+
+=== questions: a module imported under another name is followed
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_name_import_it_or_import_its_module_and_use_it
+--- old
+                reached = self._targets(importer, module, level, names, bound)
+--- new
+                reached = self._targets(importer, module, level, names, module)
+--- end
+
+=== questions: a star import takes only what __all__ lists
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_a_star_import_takes_only_what_all_lists
+--- old
+            return owner in listed if listed is not None else not owner.startswith("_")
+--- new
+            return True
+--- end
+
+=== questions: overloads in one file are one row
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_overloads_in_one_file_are_one_row
+--- old
+            first.setdefault(definition.file, definition)
+--- new
+            first[f"{definition.file}:{definition.line}"] = definition
+--- end
+
+=== atlas: index says when it wrote nothing
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_index_says_what_it_read
+--- old
+    said = f"Wrote {settings.index}" if done.written else f"{settings.index} was up to date"
+--- new
+    said = f"Wrote {settings.index}"
 --- end

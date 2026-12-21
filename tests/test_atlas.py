@@ -85,18 +85,18 @@ def test_definitions_inside_if_and_try_blocks_count(tmp_path):
 
 
 def test_imports_inside_functions_are_read(tmp_path):
-    write(tmp_path, "app.py", "import os\ndef run():\n    from pkg.core import Tree\n")
+    write(tmp_path, "app.py", "import os.path as p\ndef run():\n    from pkg.core import Tree\n")
     assert python(tmp_path, "app.py")["imports"] == [
-        ["os", 0, [], 1],
-        ["pkg.core", 0, ["Tree"], 3],
+        ["os.path", 0, [], 1, "p"],
+        ["pkg.core", 0, [["Tree", "Tree"]], 3, None],
     ]
 
 
 def test_a_relative_import_keeps_its_level(tmp_path):
-    write(tmp_path, "pkg/app.py", "from . import core\nfrom ..base import Thing\n")
+    write(tmp_path, "pkg/app.py", "from . import core\nfrom ..base import Thing as T\n")
     assert python(tmp_path, "pkg/app.py")["imports"] == [
-        ["", 1, ["core"], 1],
-        ["base", 2, ["Thing"], 2],
+        ["", 1, [["core", "core"]], 1, None],
+        ["base", 2, [["Thing", "T"]], 2, None],
     ]
 
 
@@ -113,9 +113,19 @@ def test_the_names_used_include_attributes_and_names_given_as_text(tmp_path):
         "getattr",
         "item",
         "ledger",
+        "ledger.balance",
         "limit",
         "total",
     ]
+
+
+def test_the_names_in_all_are_kept_as_what_a_star_import_takes(tmp_path):
+    write(tmp_path, "a.py", "__all__ = ['b', 'a']\n__all__ += ('c',)\n")
+    write(tmp_path, "b.py", "X = 1\n")
+    write(tmp_path, "c.py", "__all__ = names()\n")
+    assert python(tmp_path, "a.py")["all"] == ["a", "b", "c"]
+    assert "all" not in python(tmp_path, "b.py")
+    assert "all" not in python(tmp_path, "c.py")
 
 
 def test_a_file_that_is_not_python_is_kept_with_the_reason(tmp_path):
@@ -293,6 +303,8 @@ def test_index_says_what_it_read(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "2 Python files and 1 Markdown file (3 read, 0 unchanged, 0 gone)" in out
     assert "not read as Python: broken.py: line 1:" in out
+    assert main(["index", "--root", str(tmp_path)]) == 0
+    assert ".atlasx/index.json was up to date: 2 Python files" in capsys.readouterr().out
 
 
 def test_index_check_finds_an_index_out_of_date_and_writes_nothing(tmp_path, capsys):
