@@ -4,6 +4,8 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+## 2026.12.7 (2026-12-21)
+
 - `atlasx check --since <rev>` also reports the functions, classes and settings that your Python
   code defined at `<rev>` and no longer defines, wherever a doc still names them in code, such as
   `` `refund()` `` or `` `Ledger.post` ``. A name that moved to another file is not reported.
