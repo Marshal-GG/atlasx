@@ -208,7 +208,7 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_invalid_settings_are_reported_on_stderr
 --- old
-        if key not in ("exclude", "links-only", "names-exclude"):
+        if key not in (*_LISTS, "links-only", "index"):
             raise ValueError(f"unknown setting in [tool.atlasx]: {key}")
 --- new
         pass
@@ -664,9 +664,315 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_a_names_exclude_that_is_not_a_list_of_globs_is_refused
 --- old
-        raise ValueError("tool.atlasx.names-exclude must be a list of strings")
+            raise ValueError(f"tool.atlasx.{key} must be a list of strings")
 --- new
-        names_exclude = []
+            value = []
+--- end
+
+=== atlas: an unchanged file is not read again
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_an_unchanged_file_is_not_read_again
+--- old
+            if isinstance(entry, dict) and entry.get("sha1") == digest:
+--- new
+            if False:
+--- end
+
+=== atlas: a file that went is dropped
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_file_that_went_is_dropped
+--- old
+        done.dropped += sorted(set(before) - set(after))
+--- new
+        done.dropped += []
+--- end
+
+=== atlas: an index of another format is read again
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_an_index_of_another_format_is_read_again_from_scratch
+--- old
+        or index.get("atlasx_index") != FORMAT
+--- new
+        or False
+--- end
+
+=== atlas: a damaged index is read again
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_damaged_index_is_read_again_from_scratch
+--- old
+    except (OSError, UnicodeError, ValueError):
+        return empty()
+--- new
+    except (OSError, UnicodeError):
+        return empty()
+--- end
+
+=== atlas: the index's own folder is kept out of git
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_index_is_written_once_and_kept_out_of_git
+--- old
+    if own_folder:
+--- new
+    if False:
+--- end
+
+=== atlas: a folder of the user's is not kept out of git
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_index_can_be_written_elsewhere
+--- old
+        save(path, done.index, root / DEFAULT_INDEX == path)
+--- new
+        save(path, done.index, True)
+--- end
+
+=== atlas: the index is written in sorted order
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_index_is_written_in_sorted_order
+--- old
+            names = sorted(value)
+--- new
+            names = list(value)
+--- end
+
+=== atlas: methods such as __init__ are left out
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_names_such_as_init_are_left_out
+--- old
+            elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
+                if not _dunder(child.name):
+--- new
+            elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
+                if True:
+--- end
+
+=== atlas: settings such as __all__ are left out
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_names_such_as_init_are_left_out
+--- old
+            for bound in _top_names(node, imports=False):
+                if not _dunder(bound):
+--- new
+            for bound in _top_names(node, imports=False):
+                if True:
+--- end
+
+=== atlas: imports inside functions are read
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_imports_inside_functions_are_read
+--- old
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+--- new
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+--- end
+
+=== atlas: a relative import keeps its level
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_relative_import_keeps_its_level
+--- old
+            found.append([node.module or "", node.level, names, node.lineno])
+--- new
+            found.append([node.module or "", 0, names, node.lineno])
+--- end
+
+=== atlas: an identifier string counts as a use
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_names_used_include_attributes_and_identifier_strings
+--- old
+            and node.value.isidentifier()
+--- new
+            and False
+--- end
+
+=== atlas: a file that is not Python says why
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_file_that_is_not_python_is_kept_with_the_reason
+--- old
+        return {"error": _why_unreadable(data)}
+--- new
+        return {"defines": [], "imports": [], "uses": []}
+--- end
+
+=== atlas: fenced code is skipped in docs
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_fenced_code_is_skipped_in_docs
+--- old
+            fence = opening.group(1)
+--- new
+            fence = ""
+--- end
+
+=== atlas: a line with the marker is skipped in docs
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_line_with_the_marker_is_skipped_in_docs
+--- old
+        if IGNORE_MARKER in line:
+            continue
+--- new
+        if False:
+            continue
+--- end
+
+=== atlas: a link out of the root is not a path
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_web_links_footnotes_and_links_out_of_the_root_are_not_paths
+--- old
+    if joined == ".." or joined.startswith("../"):
+--- new
+    if False:
+--- end
+
+=== atlas: a footnote is not a link
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_web_links_footnotes_and_links_out_of_the_root_are_not_paths
+--- old
+_REFERENCE_DEF = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(<[^>\n]+>|\S+)")
+--- new
+_REFERENCE_DEF = re.compile(r"^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]+>|\S+)")
+--- end
+
+=== atlas: a path in code is also read from the doc's folder
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_doc_cites_paths_in_links_and_code
+--- old
+    if folder and from_folder is not None and from_folder not in found:
+--- new
+    if False:
+--- end
+
+=== atlas: a path starting ./ is read only from the doc's folder
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_doc_cites_paths_in_links_and_code
+--- old
+    if path.startswith(("./", "../")):
+        resolved = _join(folder, path)
+--- new
+    if False:
+        resolved = _join(folder, path)
+--- end
+
+=== atlas: a link starting / is read from the root
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_doc_cites_paths_in_links_and_code
+--- old
+                start = "" if link.startswith("/") else folder
+--- new
+                start = folder
+--- end
+
+=== atlas: a link whose text wraps is read
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_link_whose_text_wraps_is_read
+--- old
+_LINK_END = re.compile(r"\]\(\s*(<[^>\n]+>|[^)\s]+)")
+--- new
+_LINK_END = re.compile(r"\[[^\]\n]*\]\(\s*(<[^>\n]+>|[^)\s]+)")
+--- end
+
+=== atlas: a file name in code is a path
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_file_name_in_code_is_a_path_not_a_name
+--- old
+    if _FILE_NAME.match(text) and text.rsplit(".", 1)[1].lower() in _FILE_EXTENSIONS:
+--- new
+    if False:
+--- end
+
+=== atlas: excluded docs are not read
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_excluded_docs_are_not_read
+--- old
+    docs = markdown_files(root, settings.exclude, tree)
+--- new
+    docs = markdown_files(root, (), tree)
+--- end
+
+=== atlas: files git ignores are not read
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_files_git_ignores_are_not_read
+--- old
+    if tree.in_git:
+        return sorted(name for name in tree.files if name.endswith(".py"))
+--- new
+    if False:
+        return sorted(name for name in tree.files if name.endswith(".py"))
+--- end
+
+=== atlas: a listed file that cannot be read is left out
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_listed_file_that_cannot_be_read_is_left_out
+--- old
+                # Listed by git and gone from the disk: not there to describe.
+                continue
+--- new
+                # Listed by git and gone from the disk: not there to describe.
+                raise
+--- end
+
+=== atlas: index --check writes nothing
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_index_check_finds_an_index_out_of_date_and_writes_nothing
+--- old
+        done = atlas.refresh(root, settings, write=not args.check)
+--- new
+        done = atlas.refresh(root, settings, write=True)
+--- end
+
+=== atlas: index --check fails on an index out of date
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_index_check_finds_an_index_out_of_date_and_writes_nothing
+--- old
+        if done.changed:
+--- new
+        if False:
+--- end
+
+=== atlas: an index setting that is not text is refused
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_invalid_atlas_settings_are_refused
+--- old
+    if not isinstance(settings.get("index", ""), str):
+--- new
+    if False:
+--- end
+
+=== atlas: the index setting is read from pyproject.toml
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_index_reads_its_settings_from_pyproject
+--- old
+    index = args.index or settings.get("index") or atlas.DEFAULT_INDEX
+--- new
+    index = args.index or atlas.DEFAULT_INDEX
 --- end
 
 === HTML links are silently ignored

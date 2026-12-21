@@ -6,10 +6,11 @@ import argparse
 import dataclasses
 import json
 import sys
+import time
 import tomllib
 from pathlib import Path
 
-from atlasx import colour
+from atlasx import atlas, colour
 from atlasx._version import __version__
 from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, Finding, check
 from atlasx.names import NameFinding, RevisionError, check_names
@@ -71,13 +72,16 @@ def _escape_property(value: str) -> str:
     return _escape_message(value).replace(":", "%3A").replace(",", "%2C")
 
 
-def _settings(path: Path) -> tuple[tuple[str, ...], bool, tuple[str, ...]]:
-    """Read the excludes, links-only and the names-only excludes from the checked repository."""
+_LISTS = ("exclude", "names-exclude", "records", "tests", "python-roots")
+
+
+def _read_settings(path: Path) -> dict:
+    """The settings in [tool.atlasx] of the checked repository, each checked for its type."""
     try:
         with path.open("rb") as file:
             tool = tomllib.load(file).get("tool", {})
     except FileNotFoundError:
-        return (), False, ()
+        return {}
 
     if not isinstance(tool, dict):
         raise ValueError("tool must be a table")
@@ -85,21 +89,27 @@ def _settings(path: Path) -> tuple[tuple[str, ...], bool, tuple[str, ...]]:
     if not isinstance(settings, dict):
         raise ValueError("tool.atlasx must be a table")
     for key in settings:
-        if key not in ("exclude", "links-only", "names-exclude"):
+        if key not in (*_LISTS, "links-only", "index"):
             raise ValueError(f"unknown setting in [tool.atlasx]: {key}")
-
-    exclude = settings.get("exclude", [])
-    if not isinstance(exclude, list) or not all(isinstance(glob, str) for glob in exclude):
-        raise ValueError("tool.atlasx.exclude must be a list of strings")
-    links_only = settings.get("links-only", False)
-    if not isinstance(links_only, bool):
+    for key in _LISTS:
+        value = settings.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(glob, str) for glob in value):
+            raise ValueError(f"tool.atlasx.{key} must be a list of strings")
+    if not isinstance(settings.get("links-only", False), bool):
         raise ValueError("tool.atlasx.links-only must be true or false")
-    names_exclude = settings.get("names-exclude", [])
-    if not isinstance(names_exclude, list) or not all(
-        isinstance(glob, str) for glob in names_exclude
-    ):
-        raise ValueError("tool.atlasx.names-exclude must be a list of strings")
-    return tuple(exclude), links_only, tuple(names_exclude)
+    if not isinstance(settings.get("index", ""), str):
+        raise ValueError("tool.atlasx.index must be a string")
+    return settings
+
+
+def _settings(path: Path) -> tuple[tuple[str, ...], bool, tuple[str, ...]]:
+    """Read the excludes, links-only and the names-only excludes from the checked repository."""
+    settings = _read_settings(path)
+    return (
+        tuple(settings.get("exclude", [])),
+        settings.get("links-only", False),
+        tuple(settings.get("names-exclude", [])),
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -160,8 +170,26 @@ def main(argv: list[str] | None = None) -> int:
         default="text",
         help="text (the default), or github for one ::error annotation per finding",
     )
+    indexing = commands.add_parser(
+        "index",
+        help="write the atlas: what the Python code defines, imports and uses, and what docs cite",
+        description=(
+            "Write the atlas of a repository to one file: what each Python file defines, imports "
+            "and uses, and the paths and names each Markdown file cites. Only files that changed "
+            "since it was last written are read again. Every question brings it up to date "
+            "first, so you need to run this only to see what it holds or to check it."
+        ),
+    )
+    _add_atlas_options(indexing)
+    indexing.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing; exit with 1 when the index on disk is out of date",
+    )
     args = parser.parse_args(argv)
 
+    if args.command == "index":
+        return _index(args)
     if args.json and args.format == "github":
         print("atlasx: --json cannot be combined with --format github", file=sys.stderr)
         return 2
@@ -205,3 +233,77 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{finding.doc}:{finding.line}: {said}")
         print(palette.count(summary(findings, total, names), not every))
     return 1 if every else 0
+
+
+def _add_atlas_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--root", default=".", help="the repository to read (default: the current folder)"
+    )
+    command.add_argument(
+        "--index",
+        metavar="FILE",
+        help=f"where the index is, from the root (default: {atlas.DEFAULT_INDEX})",
+    )
+
+
+def _atlas_settings(args: argparse.Namespace) -> tuple[Path, atlas.Settings]:
+    """The root and the atlas's settings, from [tool.atlasx] and the options.
+
+    Raises ValueError, with what to say, when either cannot be used.
+    """
+    root = Path(args.root)
+    if not root.is_dir():
+        raise ValueError(f"{args.root} is not a folder")
+    config = root / "pyproject.toml"
+    try:
+        settings = _read_settings(config)
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{config}: {error}") from error
+    index = args.index or settings.get("index") or atlas.DEFAULT_INDEX
+    found = atlas.Settings(
+        exclude=tuple(settings.get("exclude", [])),
+        records=tuple(settings.get("records", [])),
+        tests=tuple(settings.get("tests", [])),
+        python_roots=tuple(
+            root.strip("/") for root in settings.get("python-roots", []) if root.strip("/")
+        ),
+        index=index,
+    )
+    return root, found
+
+
+def _index(args: argparse.Namespace) -> int:
+    try:
+        root, settings = _atlas_settings(args)
+    except ValueError as error:
+        print(f"atlasx: {error}", file=sys.stderr)
+        return 2
+    started = time.perf_counter()
+    try:
+        done = atlas.refresh(root, settings, write=not args.check)
+    except OSError as error:
+        print(f"atlasx: cannot write the index: {error}", file=sys.stderr)
+        return 2
+    seconds = time.perf_counter() - started
+    index = done.index
+    unreadable = sorted(name for name, entry in index["python"].items() if "error" in entry)
+    python, docs = len(index["python"]), len(index["docs"])
+    counts = (
+        f"{python} Python file{'' if python == 1 else 's'} and "
+        f"{docs} Markdown file{'' if docs == 1 else 's'}"
+    )
+    changes = f"{len(done.read)} read, {done.kept} unchanged, {len(done.dropped)} gone"
+    if args.check:
+        if done.changed:
+            print(
+                f"atlasx: {settings.index} is out of date ({changes}); "
+                "run atlasx index to write it",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"{settings.index} is up to date: {counts}")
+        return 0
+    print(f"Wrote {settings.index}: {counts} ({changes}) in {seconds:.2f}s")
+    for name in unreadable:
+        print(f"  not read as Python: {name}: {index['python'][name]['error']}")
+    return 0
