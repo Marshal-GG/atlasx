@@ -8,4 +8,5 @@
 | [The skill](../skills/atlasx/SKILL.md) | Letting an AI coding agent run atlasx, find where each missing file went, and fix the doc |
 | [Releasing](05_infrastructure/runbooks/01_releasing.md) | Publishing a new version (for maintainers) |
 | [Roadmap](10_planning/01_roadmap.md) | What may come next |
+| [The atlas design](10_planning/02_atlas_design.md) | What the atlas stores, how it is kept fresh, and how it answers |
 | [Development](12_guidelines/01_development.md) | Working on atlasx itself |
