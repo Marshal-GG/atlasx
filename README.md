@@ -91,7 +91,7 @@ To leave a line out of the check, such as one with an example path, add
 ## In CI
 
 ```yaml
-- uses: Marshal-GG/atlasx@v2026.12.8
+- uses: Marshal-GG/atlasx@v2026.12.9
 ```
 
 Each reference to a missing file shows as an annotation on its line of the pull request. The
@@ -107,7 +107,7 @@ With [pre-commit](https://pre-commit.com), add atlasx to `.pre-commit-config.yam
 ```yaml
 repos:
   - repo: https://github.com/Marshal-GG/atlasx
-    rev: v2026.12.8
+    rev: v2026.12.9
     hooks:
       - id: atlasx
 ```

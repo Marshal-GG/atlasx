@@ -4,6 +4,8 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+## 2026.12.9 (2026-12-21)
+
 - The atlas, a map of your Python code and Markdown docs: `atlasx find`, `dependents`, `docs`,
   `tests` and `duplicates` say where a name is defined, which files depend on it, which docs
   mention it, which tests cover it, and what is defined twice. `atlasx mcp` answers the same
