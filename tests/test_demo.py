@@ -141,4 +141,6 @@ def test_the_same_answers_over_mcp(demo):
             timeout=60,
             check=False,
         )
-        assert text + "\n" == on_the_command_line.stdout.decode("utf-8"), tool
+        # Windows prints its lines with \r\n; the answer is the same text.
+        printed = on_the_command_line.stdout.decode("utf-8").replace("\r\n", "\n")
+        assert text + "\n" == printed, tool
