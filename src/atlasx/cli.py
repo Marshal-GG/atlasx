@@ -10,7 +10,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from atlasx import atlas, colour
+from atlasx import atlas, colour, questions
 from atlasx._version import __version__
 from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, Finding, check
 from atlasx.names import NameFinding, RevisionError, check_names
@@ -186,10 +186,23 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="write nothing; exit with 1 when the index on disk is out of date",
     )
+    for name, (helps, description) in _QUESTIONS.items():
+        asking = commands.add_parser(name, help=helps, description=description)
+        if name == "duplicates":
+            asking.add_argument("name", nargs="?", default="", help="only names holding this text")
+        else:
+            asking.add_argument(
+                "name",
+                help="a name such as Tree.exists, a module such as pkg.core, or a file's path",
+            )
+        _add_atlas_options(asking)
+        asking.add_argument("--json", action="store_true", help="print the answer as JSON")
     args = parser.parse_args(argv)
 
     if args.command == "index":
         return _index(args)
+    if args.command in _QUESTIONS:
+        return _ask(args)
     if args.json and args.format == "github":
         print("atlasx: --json cannot be combined with --format github", file=sys.stderr)
         return 2
@@ -233,6 +246,65 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{finding.doc}:{finding.line}: {said}")
         print(palette.count(summary(findings, total, names), not every))
     return 1 if every else 0
+
+
+_EVERY_QUESTION = (
+    " The atlas is brought up to date first, so the answer is about the files as they are."
+)
+_QUESTIONS = {
+    "find": (
+        "does a name exist in the Python code, and where",
+        "List where a function, class, method, setting or module is defined. Exits with 1 when "
+        "it is defined nowhere." + _EVERY_QUESTION,
+    ),
+    "dependents": (
+        "which files import a module, or import and use a name",
+        "List the files that depend on a module, a file or a name: those that import it, or "
+        "import its module and use it." + _EVERY_QUESTION,
+    ),
+    "docs": (
+        "which docs mention a file, a module or a name",
+        "List the Markdown files that cite a file by its path, or a name as code, with live docs "
+        "apart from records of the past, such as changelogs." + _EVERY_QUESTION,
+    ),
+    "tests": (
+        "which test files import a module, or import and use a name",
+        "List the test files that depend on a module, a file or a name, with how many tests "
+        "each holds." + _EVERY_QUESTION,
+    ),
+    "duplicates": (
+        "which functions and classes are defined in more than one file",
+        "List the functions and classes whose name is defined in more than one file that is "
+        "not a test." + _EVERY_QUESTION,
+    ),
+}
+
+
+def _ask(args: argparse.Namespace) -> int:
+    try:
+        root, settings = _atlas_settings(args)
+    except ValueError as error:
+        print(f"atlasx: {error}", file=sys.stderr)
+        return 2
+    answer = ask(root, settings, args.command, args.name)
+    if args.json:
+        print(json.dumps(answer.as_dict(), indent=2))
+    else:
+        print(answer.text())
+    return 0 if answer.known else 1
+
+
+def ask(root: Path, settings: atlas.Settings, question: str, name: str) -> questions.Answer:
+    """The answer to [question] about [name], from the atlas of [root] brought up to date."""
+    try:
+        done = atlas.refresh(root, settings)
+    except OSError:
+        # The index cannot be written, as in a read-only checkout: answer from the files anyway.
+        done = atlas.refresh(root, settings, write=False)
+    known = questions.Atlas(done.index, settings)
+    if question == "duplicates":
+        return questions.duplicates(known, name)
+    return questions.QUESTIONS[question](known, name)
 
 
 def _add_atlas_options(command: argparse.ArgumentParser) -> None:

@@ -787,14 +787,38 @@ expect: FAILED tests/test_atlas.py::test_a_relative_import_keeps_its_level
             found.append([node.module or "", 0, names, node.lineno])
 --- end
 
-=== atlas: an identifier string counts as a use
+=== atlas: a name given to getattr counts as a use
 file: src/atlasx/atlas.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
-expect: FAILED tests/test_atlas.py::test_the_names_used_include_attributes_and_identifier_strings
+expect: FAILED tests/test_atlas.py::test_the_names_used_include_attributes_and_names_given_as_text
 --- old
-            and node.value.isidentifier()
+            found.update(_text_names([node.args[1]]))
 --- new
-            and False
+            pass
+--- end
+
+=== atlas: a name listed in __all__ counts as a use
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_names_used_include_attributes_and_names_given_as_text
+--- old
+                    found.update(_text_names(value.elts))
+--- new
+                    pass
+--- end
+
+=== atlas: other text is not a use
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_the_names_used_include_attributes_and_names_given_as_text
+--- old
+        elif isinstance(node, ast.Assign | ast.AugAssign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(target, ast.Name) and target.id == "__all__" for target in targets):
+--- new
+        elif isinstance(node, ast.Assign | ast.AugAssign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if True:
 --- end
 
 === atlas: a file that is not Python says why
@@ -983,4 +1007,382 @@ expect: FAILED tests/test_check.py::test_html_attributes_are_checked_as_links
             targets.extend(parser.targets)
 --- new
             pass
+--- end
+
+=== questions: a module is named from the first folder that is not a package
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_a_module_is_named_from_the_first_folder_that_is_not_a_package
+--- old
+        while folder and folder in self.packages:
+--- new
+        while False:
+--- end
+
+=== questions: python-roots say where imports start
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_python_roots_say_where_imports_start
+--- old
+        held = [root for root in self.settings.python_roots if name.startswith(root + "/")]
+--- new
+        held = []
+--- end
+
+=== questions: an import reaches a package without an init file
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_an_import_reaches_a_package_without_an_init_file
+--- old
+        for candidate in (base + ".py", posixpath.join(base, "__init__.py")):
+--- new
+        for candidate in (posixpath.join(base, "__init__.py"),):
+--- end
+
+=== questions: a relative import climbs a folder for each dot
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_relative_imports_reach_their_files
+--- old
+            for _ in range(level - 1):
+                folder = posixpath.dirname(folder)
+--- new
+            for _ in range(0):
+                folder = posixpath.dirname(folder)
+--- end
+
+=== questions: importing a module from its package reaches both
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_importing_a_module_from_its_package_reaches_both
+--- old
+            if submodule is not None:
+                reached.append((submodule, []))
+--- new
+            if False:
+                reached.append((submodule, []))
+--- end
+
+=== questions: an import two files could satisfy is left out
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_an_import_two_files_could_satisfy_is_left_out
+--- old
+        return found.pop() if len(found) == 1 else None
+--- new
+        return sorted(found)[0] if found else None
+--- end
+
+=== questions: another import folder is tried
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_a_module_in_another_import_folder_is_found_when_only_one_has_it
+--- old
+        found = {self._file(dotted, root) for root in set(self.roots.values())} - {None}
+--- new
+        found = set()
+--- end
+
+=== questions: the standard library is looked for only in the importer's folder
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_the_standard_library_is_not_looked_for_in_other_folders
+--- old
+        if own is not None or dotted.split(".")[0] in _STANDARD_LIBRARY:
+--- new
+        if own is not None:
+--- end
+
+=== questions: find matches a method by its own name
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_find_matches_a_method_by_its_own_name_or_with_its_class
+--- old
+                if qualname[-len(parts) :] == parts:
+--- new
+                if qualname == parts:
+--- end
+
+=== questions: find needs the right module before a name
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_find_needs_the_right_module_before_a_name
+--- old
+        return not prefix or ".".join(prefix) in _module_names(file)
+--- new
+        return True
+--- end
+
+=== questions: find offers close names
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_find_offers_close_names_when_nothing_matches
+--- old
+    hint = f" Did you mean {', '.join(close)}?" if close else ""
+--- new
+    hint = ""
+--- end
+
+=== questions: a file name names the files that have it
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_find_takes_a_path_or_a_file_name_no_other_file_has
+--- old
+            matching = [name for name in everything if posixpath.basename(name) == path]
+--- new
+            matching = []
+--- end
+
+=== questions: find says a name is defined in more than one file
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_find_says_when_a_name_is_defined_in_more_than_one_file
+--- old
+    if len(named) == 1 and places > 1:
+--- new
+    if False:
+--- end
+
+=== questions: the files that could not be read are named
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_find_names_the_files_it_could_not_read
+--- old
+    unreadable = atlas.unreadable()
+    if not unreadable:
+--- new
+    unreadable = atlas.unreadable()
+    if True:
+--- end
+
+=== questions: dependents of a name must use it
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_name_import_it_or_import_its_module_and_use_it
+--- old
+                elif not edge.names and owner in uses:
+--- new
+                elif not edge.names:
+--- end
+
+=== questions: dependents follow a name through a package
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_follow_a_name_through_the_package_that_imports_it
+--- old
+                    providers[edge.importer] = self.modules[edge.importer]
+                    queue.append(edge.importer)
+--- new
+                    pass
+--- end
+
+=== questions: dependents of a method must use its name
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_method_must_use_its_name
+--- old
+                if len(definition.parts) > 1 and last not in uses:
+--- new
+                if False:
+--- end
+
+=== questions: a use in the name's own file is a dependent
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_include_a_use_in_the_name_s_own_file
+--- old
+        if last in own:
+--- new
+        if False:
+--- end
+
+=== questions: something unknown is not answered with none
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_something_unknown_are_not_none
+--- old
+    files = [name for name in files if name in atlas.python]
+    if not files and not definitions:
+        return _unknown(atlas, question, text)
+--- new
+    files = [name for name in files if name in atlas.python]
+--- end
+
+=== questions: each row says which thing it is about
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_say_which_thing_a_row_is_about_when_a_name_means_two
+--- old
+    several = len(files) + len(definitions) > 1
+--- new
+    several = False
+--- end
+
+=== questions: a doc cites a file name no other file has
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_docs_cite_a_file_by_its_path_or_a_file_name_no_other_file_has
+--- old
+            posixpath.basename(name) for name in files if basenames[posixpath.basename(name)] == 1
+--- new
+            posixpath.basename(name) for name in files
+--- end
+
+=== questions: a doc cites a method only with its class
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_docs_cite_a_name_written_as_code
+--- old
+        qualname = definition.parts
+        size = len(qualname)
+--- new
+        qualname = definition.parts[-1:]
+        size = len(qualname)
+--- end
+
+=== questions: a doc cites a class with what belongs to it
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_docs_cite_a_name_written_as_code
+--- old
+            if start + size < len(parts) and definition.kind != "class":
+--- new
+            if start + size < len(parts):
+--- end
+
+=== questions: a doc cites a module by its dotted name
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_docs_cite_a_name_written_as_code
+--- old
+                if name in modules or any(
+--- new
+                if any(
+--- end
+
+=== questions: records of the past are kept apart
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_docs_keep_records_of_the_past_apart
+--- old
+            or about_the_past(doc)
+--- new
+            or False
+--- end
+
+=== questions: records can be added in the settings
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_docs_keep_records_of_the_past_apart
+--- old
+            or _excluded(doc, self.settings.records)
+--- new
+            or False
+--- end
+
+=== questions: a doc naming its own path does not mention itself
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_a_doc_naming_its_own_path_does_not_mention_itself
+--- old
+                if path != doc and (path in wanted_paths or path in wanted_bare):
+--- new
+                if path in wanted_paths or path in wanted_bare:
+--- end
+
+=== questions: tests are test files only
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_tests_are_the_test_files_that_depend_on_it
+--- old
+            if tests_only and not atlas.is_test(importer):
+                continue
+--- new
+            if False:
+                continue
+--- end
+
+=== questions: tests can be added in the settings
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_tests_are_the_test_files_that_depend_on_it
+--- old
+            or _excluded(name, self.settings.tests)
+--- new
+            or False
+--- end
+
+=== questions: a test folder makes a test file
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_test_files_are_known_by_their_name_or_folder
+--- old
+            any(part in ("test", "tests") for part in parts[:-1])
+--- new
+            any(part == "tests" for part in parts[:-1])
+--- end
+
+=== questions: conftest.py is a test file
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_test_files_are_known_by_their_name_or_folder
+--- old
+            or leaf == "conftest.py"
+--- new
+            or False
+--- end
+
+=== questions: duplicates leave tests out
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_duplicates_are_functions_and_classes_defined_in_two_files
+--- old
+        if atlas.is_test(definition.file) or len(name.lstrip("_")) < 2:
+--- new
+        if len(name.lstrip("_")) < 2:
+--- end
+
+=== questions: duplicates leave methods out
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_duplicates_are_functions_and_classes_defined_in_two_files
+--- old
+        if definition.kind not in ("function", "class") or len(definition.parts) > 1:
+--- new
+        if definition.kind not in ("function", "class", "method"):
+--- end
+
+=== questions: duplicates count files, not definitions
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_two_definitions_in_one_file_are_not_duplicates
+--- old
+        if len({definition.file for definition in found}) > 1
+--- new
+        if len(found) > 1
+--- end
+
+=== questions: a question brings the atlas up to date
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_a_question_on_the_command_line_brings_the_atlas_up_to_date
+--- old
+        done = atlas.refresh(root, settings)
+    except OSError:
+--- new
+        stored = atlas.index_path(root, settings)
+        done = atlas.Refresh(atlas.load(stored)) if stored.is_file() else atlas.refresh(root, settings)
+    except OSError:
+--- end
+
+=== questions: a question is answered when the index cannot be written
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_a_question_is_answered_when_the_index_cannot_be_written
+--- old
+        done = atlas.refresh(root, settings, write=False)
+    known
+--- new
+        raise
+    known
 --- end

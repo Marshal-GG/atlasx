@@ -100,13 +100,15 @@ def test_a_relative_import_keeps_its_level(tmp_path):
     ]
 
 
-def test_the_names_used_include_attributes_and_identifier_strings(tmp_path):
+def test_the_names_used_include_attributes_and_names_given_as_text(tmp_path):
     write(
         tmp_path,
         "app.py",
-        "result = ledger.balance(limit)\nvalue = getattr(item, 'total')\nlabel = 'two words'\n",
+        "result = ledger.balance(limit)\nvalue = getattr(item, 'total')\n"
+        "__all__ = ['Ledger']\nlabels = ['plain']\n",
     )
     assert python(tmp_path, "app.py")["uses"] == [
+        "Ledger",
         "balance",
         "getattr",
         "item",

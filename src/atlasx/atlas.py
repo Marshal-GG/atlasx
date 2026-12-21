@@ -288,10 +288,14 @@ def imports(tree: ast.Module) -> list[list]:
     return sorted(found, key=lambda item: (item[3], item[0], item[1]))
 
 
-def uses(tree: ast.Module) -> list[str]:
-    """Every name the code reads: names, attributes, and strings that are one identifier.
+_BY_NAME = frozenset({"getattr", "hasattr", "setattr", "delattr"})
 
-    A string counts because ``getattr(x, "name")`` and ``__all__ = ["name"]`` use a name.
+
+def uses(tree: ast.Module) -> list[str]:
+    """Every name the code reads: names, attributes, and names given as text.
+
+    Text counts only where it stands for a name: the name in ``getattr(x, "name")`` and its
+    kin, and each name listed in ``__all__``.  Other text, such as test data, is not code.
     """
     found: set[str] = set()
     for node in ast.walk(tree):
@@ -300,12 +304,29 @@ def uses(tree: ast.Module) -> list[str]:
         elif isinstance(node, ast.Attribute):
             found.add(node.attr)
         elif (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and node.value.isidentifier()
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in _BY_NAME
+            and len(node.args) > 1
         ):
-            found.add(node.value)
+            found.update(_text_names([node.args[1]]))
+        elif isinstance(node, ast.Assign | ast.AugAssign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(target, ast.Name) and target.id == "__all__" for target in targets):
+                value = node.value
+                if isinstance(value, ast.List | ast.Tuple):
+                    found.update(_text_names(value.elts))
     return sorted(found)
+
+
+def _text_names(nodes: list[ast.expr]) -> set[str]:
+    return {
+        node.value
+        for node in nodes
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and node.value.isidentifier()
+    }
 
 
 # Markdown files
