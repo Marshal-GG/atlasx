@@ -1,4 +1,5 @@
-"""The docs keep up with the code: the action pinned to the latest release."""
+"""The docs keep up with the code: the action and the pre-commit hook pinned to the latest
+release."""
 
 from __future__ import annotations
 
@@ -16,7 +17,8 @@ def test_the_action_is_pinned_to_the_latest_release():
     assert released, "the changelog names no release"
     latest = released[0]
     for path in (README, CI_GUIDE):
-        pins = re.findall(r"atlasx@v(\d{4}\.\d+\.\d+)", path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        pins = re.findall(r"(?:atlasx@v|rev: v)(\d{4}\.\d+\.\d+)", text)
         assert pins, f"{path.name} pins no version"
         stale = sorted(set(pins) - {latest})
         assert not stale, f"{path.name} pins {stale}, not the latest release {latest}"

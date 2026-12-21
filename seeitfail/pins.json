@@ -1,0 +1,15 @@
+{
+  "about": "The README's pre-commit pin, which the pin test reads as it reads the action's.",
+  "mutations": [
+    {
+      "name": "a pre-commit pin the release has left behind",
+      "file": "README.md",
+      "old": "rev: v",
+      "new": "rev: v2000.1.0 # ",
+      "cmd": "python -m pytest -q -p no:cacheprovider tests/test_docs.py",
+      "expect": [
+        "FAILED tests/test_docs.py::test_the_action_is_pinned_to_the_latest_release"
+      ]
+    }
+  ]
+}

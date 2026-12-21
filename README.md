@@ -91,13 +91,28 @@ To leave a line out of the check, such as one with an example path, add
 ## In CI
 
 ```yaml
-- uses: Marshal-GG/atlasx@v2026.12.5
+- uses: Marshal-GG/atlasx@v2026.12.6
 ```
 
 Each reference to a missing file shows as an annotation on its line of the pull request. The
 inputs are `root`, `exclude` (globs separated by spaces), `links-only` and `version`, and the
 settings in the repository's `pyproject.toml` apply too. In any other CI, run `pipx install atlasx`, then
 `atlasx check`; `--format github` prints the same annotations for GitHub Actions.
+
+## As a pre-commit hook
+
+With [pre-commit](https://pre-commit.com), add atlasx to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/Marshal-GG/atlasx
+    rev: v2026.12.6
+    hooks:
+      - id: atlasx
+```
+
+The hook checks the whole repository on every commit, also when no Markdown file changed, since
+renaming a code file can break the docs that name it.
 
 ## With an AI model
 

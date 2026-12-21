@@ -26,8 +26,8 @@ moved, because PATCH is counted from them.
    4. uploads the files to PyPI.
 4. In `CHANGELOG.md`, rename **Unreleased** to the new version and date, and start a new empty
    **Unreleased** section. Move the action's pinned version in `README.md` and
-   `docs/01_guide/02_continuous_integration.md` to it in the same change: `tests/test_docs.py`
-   fails until they match.
+   `docs/01_guide/02_continuous_integration.md`, and the pre-commit hook's `rev:` in
+   `README.md`, to it in the same change: `tests/test_docs.py` fails until they match.
 5. Add the release to the versions of the
    [Marketplace listing](https://github.com/marketplace/actions/atlasx-check): on the release's
    **Edit** page, **Publish this Action to the GitHub Marketplace** is already ticked; press
