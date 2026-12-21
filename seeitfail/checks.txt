@@ -1386,3 +1386,208 @@ expect: FAILED tests/test_questions.py::test_a_question_is_answered_when_the_ind
         raise
     known
 --- end
+
+=== mcp: a supported protocol version is agreed
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_initialize_agrees_a_protocol_version
+--- old
+                    "protocolVersion": asked if asked in VERSIONS else VERSIONS[-1],
+--- new
+                    "protocolVersion": VERSIONS[-1],
+--- end
+
+=== mcp: an unknown protocol version gets the newest
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_initialize_agrees_a_protocol_version
+--- old
+                    "protocolVersion": asked if asked in VERSIONS else VERSIONS[-1],
+--- new
+                    "protocolVersion": asked,
+--- end
+
+=== mcp: a notification gets no reply
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_a_notification_gets_no_reply
+--- old
+        if "id" not in message:
+            # A notification, such as notifications/initialized, never gets a reply.
+            return None
+--- new
+        if False:
+            return None
+--- end
+
+=== mcp: a reply from the client gets no reply
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_a_reply_from_the_client_gets_no_reply
+--- old
+        if "method" not in message and ("result" in message or "error" in message):
+--- new
+        if False:
+--- end
+
+=== mcp: a message that is not a JSON-RPC object is refused
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_a_message_that_is_not_a_request_object_is_refused
+--- old
+        if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
+--- new
+        if not isinstance(message, dict):
+--- end
+
+=== mcp: params that are not an object are refused
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_params_that_are_not_an_object_are_refused
+--- old
+        if not isinstance(params, dict):
+            return _error(ident, -32602, "params must be an object")
+--- new
+        if False:
+            return _error(ident, -32602, "params must be an object")
+--- end
+
+=== mcp: ping is answered
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_ping_is_answered
+--- old
+        if method == "ping":
+            return _result(ident, {})
+--- new
+        if False:
+            return _result(ident, {})
+--- end
+
+=== mcp: a line that is not JSON is refused
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_a_line_that_is_not_json_is_refused_and_the_server_goes_on
+--- old
+            reply: dict | None = _error(None, -32700, "parse error: a line is not JSON")
+--- new
+            continue
+--- end
+
+=== mcp: a failure inside a question does not end the server
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_a_failure_inside_a_question_does_not_end_the_server
+--- old
+            except Exception as error:
+                # One bad message
+--- new
+            except ArithmeticError as error:
+                # One bad message
+--- end
+
+=== mcp: the name is required, except for duplicates
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_the_tools_are_listed_with_what_they_need
+--- old
+        if not optional:
+            schema["required"] = ["name"]
+--- new
+        if True:
+            schema["required"] = ["name"]
+--- end
+
+=== mcp: the tools say they only read
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_the_tools_are_listed_with_what_they_need
+--- old
+                "annotations": {"readOnlyHint": True, "openWorldHint": False},
+--- new
+                "annotations": {"readOnlyHint": False, "openWorldHint": False},
+--- end
+
+=== mcp: a name under another argument is taken
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_a_name_passed_under_another_argument_is_taken
+--- old
+            name = texts[0] if len(texts) == 1 else None
+--- new
+            name = None
+--- end
+
+=== mcp: a tool without a name says what it needs
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_a_tool_without_a_name_says_what_it_needs
+--- old
+        if not isinstance(name, str) or (not name.strip() and question != "duplicates"):
+--- new
+        if not isinstance(name, str):
+--- end
+
+=== mcp: an unknown tool is refused
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_an_unknown_tool_is_refused
+--- old
+        tool = _BY_NAME.get(params.get("name"))
+--- new
+        tool = _BY_NAME.get(params.get("name"), TOOLS[0])
+--- end
+
+=== mcp: arguments that are not an object are refused
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_arguments_that_are_not_an_object_are_refused
+--- old
+        if not isinstance(arguments, dict):
+            return _error(ident, -32602, "arguments must be an object")
+--- new
+        if not isinstance(arguments, dict):
+            arguments = {}
+--- end
+
+=== mcp: each answer is about the files as they are
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_each_answer_is_about_the_files_as_they_are
+--- old
+        if self._known is None or done.changed:
+--- new
+        if self._known is None:
+--- end
+
+=== mcp: the atlas is kept while the files have not moved
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_the_atlas_is_worked_out_again_only_when_the_files_moved
+--- old
+        if self._known is None or done.changed:
+--- new
+        if True:
+--- end
+
+=== mcp: the tools answer when the index cannot be written
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_the_tools_answer_when_the_index_cannot_be_written
+--- old
+            done = atlas.refresh(self.root, self.settings, write=False)
+        if self._known
+--- new
+            raise
+        if self._known
+--- end
+
+=== mcp: messages are read and written as UTF-8
+file: src/atlasx/mcp.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_mcp.py
+expect: FAILED tests/test_mcp.py::test_the_server_speaks_over_standard_input_and_output
+--- old
+            writer.write(json.dumps(reply, ensure_ascii=False).encode("utf-8") + b"\n")
+--- new
+            writer.write(json.dumps(reply, ensure_ascii=False).encode("latin-1", "replace") + b"\n")
+--- end

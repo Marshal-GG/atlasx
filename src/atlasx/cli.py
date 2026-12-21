@@ -10,7 +10,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from atlasx import atlas, colour, questions
+from atlasx import atlas, colour, mcp, questions
 from atlasx._version import __version__
 from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, Finding, check
 from atlasx.names import NameFinding, RevisionError, check_names
@@ -197,8 +197,25 @@ def main(argv: list[str] | None = None) -> int:
             )
         _add_atlas_options(asking)
         asking.add_argument("--json", action="store_true", help="print the answer as JSON")
+    serving = commands.add_parser(
+        "mcp",
+        help="answer the same questions over MCP, on standard input and output",
+        description=(
+            "Run an MCP server on standard input and output that answers the questions find, "
+            "dependents, docs, tests and duplicates answer, for one repository. Register it "
+            "with your coding agent, for example: claude mcp add atlasx -- atlasx mcp"
+        ),
+    )
+    _add_atlas_options(serving)
     args = parser.parse_args(argv)
 
+    if args.command == "mcp":
+        try:
+            root, settings = _atlas_settings(args)
+        except ValueError as error:
+            print(f"atlasx: {error}", file=sys.stderr)
+            return 2
+        return mcp.main(root, settings)
     if args.command == "index":
         return _index(args)
     if args.command in _QUESTIONS:
