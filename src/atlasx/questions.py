@@ -257,7 +257,8 @@ class Atlas:
     def subject(self, text: str) -> tuple[list[str], list[Definition]]:
         """The files, and the definitions, that [text] names.
 
-        A path names a file: ``src/app.py``, or ``app.py`` when only one file has that name.
+        A path names a file: ``src/app.py``, or the files whose path ends with it, such as
+        ``app.py`` or ``pkg/app.py``.
         A dotted name names the modules it is the name of, or ends the name of, and the
         definitions it ends: ``exists`` names ``Tree.exists``.  A dotted name longer than a
         definition must start with the definition's module: ``pkg.core.Tree``.
@@ -270,7 +271,7 @@ class Atlas:
             path = posixpath.normpath(text.removeprefix("./"))
             if path in everything:
                 return [path], []
-            matching = [name for name in everything if posixpath.basename(name) == path]
+            matching = [name for name in everything if name.endswith("/" + path)]
             return sorted(matching), []
 
         files = sorted(

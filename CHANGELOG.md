@@ -4,6 +4,13 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+- The atlas, a map of your Python code and Markdown docs: `atlasx find`, `dependents`, `docs`,
+  `tests` and `duplicates` say where a name is defined, which files depend on it, which docs
+  mention it, which tests cover it, and what is defined twice. `atlasx mcp` answers the same
+  questions over MCP, for a coding agent. The map is kept in `.atlasx/index.json` and brought up
+  to date before every answer; `atlasx index` writes it on its own. New settings in
+  `[tool.atlasx]`: `records`, `tests`, `python-roots` and `index`.
+
 ## 2026.12.8 (2026-12-21)
 
 - The `src` and `href` of HTML written in Markdown, such as `<img src="docs/assets/banner-light.png">`,

@@ -147,11 +147,13 @@ def test_find_offers_close_names_when_nothing_matches(tmp_path):
     assert "Did you mean Tree?" in answer.summary
 
 
-def test_find_takes_a_path_or_a_file_name_no_other_file_has(tmp_path):
+def test_find_takes_a_path_or_the_end_of_one(tmp_path):
     write(tmp_path, {"a/core.py": CORE, "b/core.py": CORE, "b/only.py": ""})
     assert files_of(questions.find(known(tmp_path), "a/core.py")) == ["a/core.py"]
     assert files_of(questions.find(known(tmp_path), "only.py")) == ["b/only.py"]
     assert files_of(questions.find(known(tmp_path), "core.py")) == ["a/core.py", "b/core.py"]
+    assert files_of(questions.find(known(tmp_path), "b/core.py")) == ["b/core.py"]
+    assert files_of(questions.find(known(tmp_path), "re.py")) == []
 
 
 def test_find_says_when_a_name_is_defined_in_more_than_one_file(tmp_path):

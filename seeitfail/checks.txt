@@ -1126,9 +1126,9 @@ expect: FAILED tests/test_questions.py::test_find_offers_close_names_when_nothin
 === questions: a file name names the files that have it
 file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
-expect: FAILED tests/test_questions.py::test_find_takes_a_path_or_a_file_name_no_other_file_has
+expect: FAILED tests/test_questions.py::test_find_takes_a_path_or_the_end_of_one
 --- old
-            matching = [name for name in everything if posixpath.basename(name) == path]
+            matching = [name for name in everything if name.endswith("/" + path)]
 --- new
             matching = []
 --- end

@@ -39,6 +39,9 @@ as [How it works](../00_overview/01_how_it_works.md#records-of-the-past) says.
 A glob matches from the top of the repository, and also from any folder: `drafts/*` skips the files
 in a `drafts` folder wherever it is. Letter case counts.
 
+`records`, `tests`, `python-roots` and `index` are the atlas's settings: see
+[the atlas](03_the_atlas.md#settings).
+
 ## The formats
 
 **Text**, the default: one line for each reference to a missing file, then a line that counts them.

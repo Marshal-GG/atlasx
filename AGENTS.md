@@ -9,6 +9,7 @@ left alone.
 | What it reads or reports, in `src/atlasx/check.py` | [How it works](docs/00_overview/01_how_it_works.md) |
 | The command, its options and settings, in `src/atlasx/cli.py` | [Settings and output](docs/01_guide/01_settings_and_output.md) |
 | The GitHub Action, `action.yml` | [Continuous integration](docs/01_guide/02_continuous_integration.md) |
+| The atlas, in `src/atlasx/atlas.py`, `questions.py` and `mcp.py` | [The atlas](docs/01_guide/03_the_atlas.md) and [its design](docs/10_planning/02_atlas_design.md) |
 
 [The development guide](docs/12_guidelines/01_development.md) has the setup, the checks and the
 rules for the code. Before you finish:

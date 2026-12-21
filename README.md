@@ -122,6 +122,21 @@ It follows the Agent Skills format, so you can copy its folder into your tool's 
 The agent then runs atlasx after it renames files or writes docs, finds where each missing file
 went, and fixes the doc.
 
+## The atlas
+
+atlasx also keeps a map of your Python code and docs, to ask before you change something:
+
+```sh
+atlasx find Ledger.balance        # where is it defined?
+atlasx dependents ledger.report   # which files import it?
+atlasx docs Ledger                # which docs mention it?
+atlasx tests Ledger.balance       # which tests cover it?
+atlasx duplicates                 # what is defined twice?
+```
+
+`atlasx mcp` answers the same questions for a coding agent, over MCP. See
+[the atlas](https://github.com/Marshal-GG/atlasx/blob/main/docs/01_guide/03_the_atlas.md).
+
 ## Options
 
 | Option | What it does |

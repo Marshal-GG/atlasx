@@ -22,8 +22,9 @@ One entry for each Python file and each Markdown file, keyed by its path from th
 that comes from anywhere but the file's own bytes:
 
 - **A Python file**: the functions, classes, methods and settings it defines, each with its line;
-  every import, including those inside functions, with its line, its level (for `from . import x`)
-  and the names it imports; and the names its code uses. Read with `ast` from the standard library.
+  every import, including those inside functions, with its line, its level (for `from . import x`),
+  the names it imports and what the code calls each; the names its code uses, dotted ones such as
+  `core.Ledger` included; and what its `__all__` lists. Read with `ast` from the standard library.
   A file that cannot be read as Python is kept, with the reason, so that a question can say it was
   not read.
 - **A Markdown file**: the paths it cites in links and in code, with their lines, and the names it
@@ -52,15 +53,19 @@ when the index on disk is out of date, for anyone who commits it.
 ## How a question is answered
 
 - **Modules.** A file's module is its path from the first folder above it that is not a package
-  (a folder without `__init__.py`): the file `core.py` in a folder `pkg` that has one, inside `src` that has none, is `pkg.core`. An import is matched to a file
-  by trying, in turn, the importing file's own folder, its own import folder, then every other
-  import folder in the repository; an import two files could satisfy is left unmatched, because a
-  wrong edge is worse than a missing one. `from pkg import core` is an import of `pkg.core` when
-  `core` is a module.
+  (a folder without `__init__.py`): the file `core.py` in a folder `pkg` that has one, inside `src`
+  that has none, is `pkg.core`. An import is matched to a file from the importing file's own import
+  folder, then from every other import folder, but only when one of them alone has it: an import
+  two files could satisfy is left unmatched, because a wrong edge is worse than a missing one. A
+  module of the standard library is looked for only in the importer's own folder. `from pkg import
+  core` is an import of `pkg.core` when `core` is a module.
 - **Names.** `find` matches a definition by its last part, or by a longer dotted name such as
-  `Tree.exists` or `pkg.core.Tree`, and offers close names when nothing matches.
+  `Tree.exists` or `pkg.core.Tree`, a module by its name, and a file by its path or the end of it,
+  and offers close names when nothing matches.
 - **Dependents.** For a module or file: every file that imports it. For a name: every file that
-  imports its module, or the name from it, and uses the name.
+  imports the name, or imports its module and uses the name through it (`core.Tree`), from its own
+  module or from one that imported it first, such as a package's `__init__.py`; `import *` takes
+  what `__all__` lists. For a method, the file must use the method's name too.
 - **Docs.** A doc mentions a file when it cites its path, or its file name in code when no other
   file has that name; it mentions a name when it cites it in code, alone or as part of a dotted
   name. Live docs and records of the past are listed apart.
