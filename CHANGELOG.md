@@ -4,6 +4,8 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+## 2026.12.8 (2026-12-21)
+
 - The `src` and `href` of HTML written in Markdown, such as `<img src="docs/assets/banner-light.png">`,
   and the first image of a `srcset`, are checked as links are; HTML in code blocks and code spans is
   left alone (#17).

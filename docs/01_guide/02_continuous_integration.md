@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Marshal-GG/atlasx@v2026.12.7
+      - uses: Marshal-GG/atlasx@v2026.12.8
 ```
 
 Each reference to a missing file shows as an annotation on its line of the pull request.
