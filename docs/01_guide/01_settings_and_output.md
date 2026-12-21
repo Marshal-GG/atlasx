@@ -8,6 +8,7 @@
 | `--exclude GLOB` | Skip the Markdown files that match, at the top of the repository or in any folder. Give it more than once for more. |
 | `--links-only` | Check links only, not paths written as code. |
 | `--since REV` | Also report the functions, classes and settings that the Python code defined at `REV` and no longer defines, where a doc still names them in code: see [names](../00_overview/01_how_it_works.md#names-with---since). Needs a git repository. |
+| `--names-exclude GLOB` | With `--since`, check no names in the Markdown files that match; their paths are still checked. Give it more than once for more. |
 | `--json` | Print the findings as JSON. |
 | `--format FORMAT` | `text`, the default, or `github`: see [the formats](#the-formats). Not with `--json`. |
 
@@ -22,14 +23,18 @@ To use the same settings in local runs and in CI, add a `[tool.atlasx]` table to
 [tool.atlasx]
 exclude = ["drafts/*", "notes/*"]
 links-only = true
+names-exclude = ["docs/decisions/*"]
 ```
 
-Both are optional. Each `--exclude` adds a glob to these and to the built-in ones, and either
+All three are optional. Each `--exclude` adds a glob to these and to the built-in ones, and either
 `--links-only` or `links-only = true` checks links only. A repository with no `pyproject.toml`, or
 no `[tool.atlasx]` table in it, uses the built-in settings alone.
 
 `--since` has no setting, as the revision changes from run to run. It reads the docs the excludes
-leave, and checks names even with `links-only`, which is about paths.
+leave, and checks names even with `links-only`, which is about paths. `names-exclude` leaves a doc
+out of the names check only: its paths are still checked. Each `--names-exclude` adds a glob to it.
+Changelogs, release notes, and migration and upgrade guides are always left out of the names check,
+as [How it works](../00_overview/01_how_it_works.md#records-of-the-past) says.
 
 A glob matches from the top of the repository, and also from any folder: `drafts/*` skips the files
 in a `drafts` folder wherever it is. Letter case counts.

@@ -10,19 +10,51 @@ a doc still cites.  git holds the earlier revision, so nothing needs to be store
 from __future__ import annotations
 
 import ast
+import posixpath
 import re
 import subprocess
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-from atlasx.check import _CODE, _FENCE_CLOSE, _FENCE_OPEN, IGNORE_MARKER, markdown_files
+from atlasx.check import (
+    _CODE,
+    _FENCE_CLOSE,
+    _FENCE_OPEN,
+    IGNORE_MARKER,
+    _excluded,
+    markdown_files,
+)
 
 _PYTHON = (".py", ".pyi")
 # `type Alias = ...`, from Python 3.12; an empty tuple matches nothing on 3.11.
 _TYPE_ALIAS = getattr(ast, "TypeAlias", ())
 # A dotted name such as `check`, `atlasx.check.Tree` or `Tree.exists`.
 _DOTTED = re.compile(r"(?!\d)\w+(?:\.(?!\d)\w+)*")
+
+
+# A doc whose job is the past names deleted code on purpose: a changelog, release notes, a
+# migration or upgrade guide.  Its paths are still checked; its names are not.  Each word is
+# matched against a file or folder name with its extension, case, "-", "_" and spaces left out.
+PAST_DOC_NAMES = frozenset(
+    {"changelog", "changes", "history", "news", "releases", "releasenotes", "whatsnew"}
+)
+PAST_DOC_PARTS = ("migrat", "upgrad")
+
+
+def about_the_past(doc: str) -> bool:
+    """Whether [doc], a Markdown path from the root, is a record of the past.
+
+    ``CHANGES.md``, ``docs/release-notes/2.0.md``, ``docs/migration.md`` and
+    ``docs/upgrade-guides.md`` are; ``docs/guide.md`` is not.
+    """
+    parts = doc.split("/")
+    parts[-1] = posixpath.splitext(parts[-1])[0]
+    for part in parts:
+        word = re.sub(r"[-_ .]", "", part).casefold()
+        if word in PAST_DOC_NAMES or any(piece in word for piece in PAST_DOC_PARTS):
+            return True
+    return False
 
 
 class RevisionError(Exception):
@@ -57,11 +89,15 @@ class _Gone:
     """The dotted names its module can be imported by, such as ``atlasx.check`` and ``check``."""
 
 
-def check_names(root: Path, since: str, excludes: tuple[str, ...]) -> list[NameFinding]:
+def check_names(
+    root: Path, since: str, excludes: tuple[str, ...], names_excludes: tuple[str, ...] = ()
+) -> list[NameFinding]:
     """The places in [root]'s docs that name, in code, what its Python code no longer defines.
 
     The code is compared between the point where [since] and ``HEAD`` meet and the
-    files on the disk now.  Raises RevisionError when that comparison cannot be made.
+    files on the disk now.  The docs read are those [excludes] leave, less the
+    records of the past and those [names_excludes] matches.  Raises RevisionError
+    when that comparison cannot be made.
     """
     root = root.resolve()
     base = _base(root, since)
@@ -76,6 +112,10 @@ def check_names(root: Path, since: str, excludes: tuple[str, ...]) -> list[NameF
 
     cited: list[tuple[str, int, str, _Gone]] = []
     for doc in markdown_files(root, excludes):
+        if about_the_past(doc):
+            continue
+        if _excluded(doc, names_excludes):
+            continue
         for number, span in _code_spans(root / doc):
             name = _name_in(span)
             if name is None:

@@ -8,6 +8,10 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   code defined at `<rev>` and no longer defines, wherever a doc still names them in code, such as
   `` `refund()` `` or `` `Ledger.post` ``. A name that moved to another file is not reported.
   Without `--since`, atlasx checks paths only, as before.
+- With `--since`, docs about the past, such as changelogs, release notes, and migration and
+  upgrade guides, are not checked for names, as they name removed code on purpose; their paths
+  still are. `names-exclude` in `[tool.atlasx]`, or `--names-exclude`, leaves any other doc out of
+  the names check.
 - The GitHub Action's `names` input, `true` to check names on a pull request against its base,
   and on a push against the commit it started from; check out with `fetch-depth: 0`.
 

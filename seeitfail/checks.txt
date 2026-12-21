@@ -208,7 +208,7 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_invalid_settings_are_reported_on_stderr
 --- old
-        if key not in ("exclude", "links-only"):
+        if key not in ("exclude", "links-only", "names-exclude"):
             raise ValueError(f"unknown setting in [tool.atlasx]: {key}")
 --- new
         pass
@@ -587,4 +587,84 @@ expect: FAILED tests/test_names.py::test_the_command_refuses_a_revision_it_canno
 --- new
         except RevisionError:
             names = []
+--- end
+
+=== names: a doc about the past is not read for names
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_docs_about_the_past_are_not_read_for_names
+--- old
+        if about_the_past(doc):
+            continue
+--- new
+--- end
+
+=== names: changelogs, release notes and news are about the past
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_docs_about_the_past_are_not_read_for_names
+--- old
+        if word in PAST_DOC_NAMES or any(piece in word for piece in PAST_DOC_PARTS):
+--- new
+        if any(piece in word for piece in PAST_DOC_PARTS):
+--- end
+
+=== names: migration and upgrade guides are about the past
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_docs_about_the_past_are_not_read_for_names
+--- old
+PAST_DOC_PARTS = ("migrat", "upgrad")
+--- new
+PAST_DOC_PARTS = ()
+--- end
+
+=== names: a name of the past must be the whole name
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_only_names_of_the_past_are_taken_for_the_past
+--- old
+        if word in PAST_DOC_NAMES or any(piece in word for piece in PAST_DOC_PARTS):
+--- new
+        if any(name in word for name in PAST_DOC_NAMES) or any(p in word for p in PAST_DOC_PARTS):
+--- end
+
+=== names: names-exclude leaves a doc out of the names check
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_doc_can_be_left_out_of_the_names_check_alone
+--- old
+        if _excluded(doc, names_excludes):
+            continue
+--- new
+--- end
+
+=== names: the names-exclude setting is used
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_doc_can_be_left_out_of_the_names_check_alone
+--- old
+                root, args.since, excludes, names_exclude + tuple(args.names_exclude)
+--- new
+                root, args.since, excludes, tuple(args.names_exclude)
+--- end
+
+=== names: --names-exclude is used
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_doc_can_be_left_out_of_the_names_check_alone
+--- old
+                root, args.since, excludes, names_exclude + tuple(args.names_exclude)
+--- new
+                root, args.since, excludes, names_exclude
+--- end
+
+=== names: a names-exclude that is not a list of globs is refused
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_names_exclude_that_is_not_a_list_of_globs_is_refused
+--- old
+        raise ValueError("tool.atlasx.names-exclude must be a list of strings")
+--- new
+        names_exclude = []
 --- end

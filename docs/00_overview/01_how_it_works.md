@@ -94,8 +94,9 @@ be told apart, so atlasx compares two versions of the code:
 4. **A name that moved is not reported.** A name still defined or imported anywhere in the
    repository's Python code now, under any module or class, or the name of a module or package
    there, counts as present. So does a name in a Python file that this Python cannot read.
-5. **Each code span in the docs is matched** against the names that went, in the docs atlasx
-   already checks, outside code blocks and lines with the ignore marker.
+5. **Each code span in the live docs is matched** against the names that went: the docs atlasx
+   already checks, less the records of the past (below) and those `names-exclude` names, outside
+   code blocks and lines with the ignore marker.
 
 A code span names something that went when it is written in one of these ways:
 
@@ -113,8 +114,26 @@ match either: `` `pydantic.Field` `` does not name a `Field` in `pydantic/v1/fie
 A file that changed but cannot be read as Python now, or that can supply any name at run time
 (a `from module import *`, or a module `__getattr__`), is left alone.
 
-Docs that list what was removed, such as an upgrade guide, name what went on purpose. Skip them as
-you skip a changelog, with `--exclude`, or mark each line with `<!-- atlasx: ignore -->`.
+### Records of the past
+
+A doc whose job is the past names deleted code on purpose, so its names are not checked; its paths
+still are. A doc is taken for one when its file name, or the name of a folder it is in, is one of
+these, with its extension, letter case, `-`, `_` and spaces left out:
+
+- `changelog`, `changes`, `history`, `news`, `releases`, `releasenotes` or `whatsnew`, such as
+  `CHANGES.md`, `RELEASE_NOTES.md`, `whats-new.md` or `release-notes/2.0.md`;
+- or a name holding `migrat` or `upgrad`, such as `migration.md`,
+  `migrating-to-v2.md` or `upgrade-guides.md`.
+
+The words must be the whole name: `history-of-the-design.md` and `newsletter.md` are
+read. Any other doc is left out of the names check with the `names-exclude` setting, or
+`--names-exclude`; see [settings](../01_guide/01_settings_and_output.md).
+
+The trade-off: a record of the past is where a removed name belongs, and over 1,600 past commits of
+four open-source projects every name atlasx reported was in an upgrade or migration guide. Skipping
+them costs a little: a guide whose advice a later change makes wrong, such as "import it from
+`pkg.v1`" after `pkg/v1` is deleted, is not reported, and nor is a live doc that only shares such a
+name, such as a guide to a framework's own `migrations`. Its paths are still checked either way.
 
 ## The result
 

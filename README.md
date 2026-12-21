@@ -130,6 +130,7 @@ went, and fixes the doc.
 | `--exclude GLOB` | Skip matching Markdown files, at the top of the repository or in any folder. You can give it more than once. |
 | `--links-only` | Check links only, not paths written as code. |
 | `--since REV` | Also report the functions, classes and settings that the Python code defined at `REV` and no longer defines, where a doc still names them in code, such as `` `refund()` ``. |
+| `--names-exclude GLOB` | With `--since`, check no names in matching Markdown files; their paths are still checked. Changelogs, release notes, and migration and upgrade guides are always left out of the names check. |
 | `--json` | Print the findings as JSON instead. |
 | `--format FORMAT` | `text` (the default), or `github` for one `::error` annotation per finding, which GitHub Actions shows on the pull request. Cannot be combined with `--json`. |
 

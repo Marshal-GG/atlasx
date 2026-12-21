@@ -7,7 +7,7 @@ import pytest
 
 from atlasx.check import DEFAULT_EXCLUDES
 from atlasx.cli import main
-from atlasx.names import RevisionError, check_names
+from atlasx.names import RevisionError, about_the_past, check_names
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -228,9 +228,72 @@ def test_a_package_the_code_imported_is_not_a_name_of_the_code(tmp_path):
 def test_code_blocks_ignored_lines_and_excluded_docs_are_skipped(tmp_path):
     base = repository(tmp_path, {"shop/app.py": APP})
     write(tmp_path, "README.md", "```\n`refund`\n```\n`refund` <!-- atlasx: ignore -->\n")
-    write(tmp_path, "CHANGELOG.md", "- Removed `refund`.\n")
+    # Skipped by the default excludes, as for paths.
+    write(tmp_path, "archive/plan.md", "Call `refund`.\n")
     write(tmp_path, "shop/app.py", "")
     assert named(tmp_path, base) == []
+
+
+def test_docs_about_the_past_are_not_read_for_names(tmp_path):
+    base = repository(tmp_path, {"shop/app.py": APP})
+    for doc in (
+        "README.md",
+        "docs/upgrade-guides.md",
+        "docs/migration.md",
+        "docs/Migrating_to_v2.md",
+        "RELEASE_NOTES.md",
+        "docs/release-notes/2.0.md",
+        "docs/changes.md",
+        "NEWS.md",
+        "docs/whats_new.md",
+        "docs/history.md",
+    ):
+        write(tmp_path, doc, "`refund` is removed.\n")
+    write(tmp_path, "shop/app.py", "")
+    assert named(tmp_path, base) == [("README.md", 1, "refund", "shop/app.py")]
+
+
+def test_only_names_of_the_past_are_taken_for_the_past():
+    assert about_the_past("docs/upgrade-guides.md")
+    assert about_the_past("docs/Release Notes.md")
+    assert not about_the_past("docs/guide.md")
+    assert not about_the_past("docs/history-of-the-design.md")
+    assert not about_the_past("docs/newsletter.md")
+    assert not about_the_past("docs/exchanges.md")
+
+
+def test_paths_are_still_checked_in_docs_about_the_past(tmp_path, capsys):
+    base = repository(tmp_path, {"shop/app.py": APP})
+    write(tmp_path, "docs/migration.md", "`refund` went; see [the guide](gone.md).\n")
+    write(tmp_path, "shop/app.py", "")
+    assert main(["check", "--root", str(tmp_path), "--since", base]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "docs/migration.md:1: docs/gone.md does not exist",
+        "1 reference to a missing file in 1 of 1 Markdown file",
+    ]
+
+
+def test_a_doc_can_be_left_out_of_the_names_check_alone(tmp_path, capsys):
+    base = repository(tmp_path, {"shop/app.py": APP})
+    write(tmp_path, "pyproject.toml", '[tool.atlasx]\nnames-exclude = ["docs/api/*"]\n')
+    write(tmp_path, "docs/api/ref.md", "`refund`, and [the guide](gone.md).\n")
+    write(tmp_path, "docs/notes.md", "`refund`\n")
+    write(tmp_path, "README.md", "`refund`\n")
+    write(tmp_path, "shop/app.py", "")
+    args = ["check", "--root", str(tmp_path), "--since", base, "--names-exclude", "notes.md"]
+    assert main(args) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "README.md:1: refund is no longer defined (it was in shop/app.py)",
+        "docs/api/ref.md:1: docs/api/gone.md does not exist",
+        "1 reference to a missing file and 1 reference to a removed name in 2 of 3 Markdown files",
+    ]
+
+
+def test_a_names_exclude_that_is_not_a_list_of_globs_is_refused(tmp_path, capsys):
+    repository(tmp_path, {"README.md": ""})
+    write(tmp_path, "pyproject.toml", '[tool.atlasx]\nnames-exclude = "docs/*"\n')
+    assert main(["check", "--root", str(tmp_path), "--since", "HEAD"]) == 2
+    assert "tool.atlasx.names-exclude must be a list of strings" in capsys.readouterr().err
 
 
 def test_names_are_compared_from_where_the_branches_meet(tmp_path):

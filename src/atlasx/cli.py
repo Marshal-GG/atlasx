@@ -71,13 +71,13 @@ def _escape_property(value: str) -> str:
     return _escape_message(value).replace(":", "%3A").replace(",", "%2C")
 
 
-def _settings(path: Path) -> tuple[tuple[str, ...], bool]:
-    """Read the extra excludes and links-only setting from the checked repository."""
+def _settings(path: Path) -> tuple[tuple[str, ...], bool, tuple[str, ...]]:
+    """Read the excludes, links-only and the names-only excludes from the checked repository."""
     try:
         with path.open("rb") as file:
             tool = tomllib.load(file).get("tool", {})
     except FileNotFoundError:
-        return (), False
+        return (), False, ()
 
     if not isinstance(tool, dict):
         raise ValueError("tool must be a table")
@@ -85,7 +85,7 @@ def _settings(path: Path) -> tuple[tuple[str, ...], bool]:
     if not isinstance(settings, dict):
         raise ValueError("tool.atlasx must be a table")
     for key in settings:
-        if key not in ("exclude", "links-only"):
+        if key not in ("exclude", "links-only", "names-exclude"):
             raise ValueError(f"unknown setting in [tool.atlasx]: {key}")
 
     exclude = settings.get("exclude", [])
@@ -94,7 +94,12 @@ def _settings(path: Path) -> tuple[tuple[str, ...], bool]:
     links_only = settings.get("links-only", False)
     if not isinstance(links_only, bool):
         raise ValueError("tool.atlasx.links-only must be true or false")
-    return tuple(exclude), links_only
+    names_exclude = settings.get("names-exclude", [])
+    if not isinstance(names_exclude, list) or not all(
+        isinstance(glob, str) for glob in names_exclude
+    ):
+        raise ValueError("tool.atlasx.names-exclude must be a list of strings")
+    return tuple(exclude), links_only, tuple(names_exclude)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -137,6 +142,17 @@ def main(argv: list[str] | None = None) -> int:
             "and no longer defines, where a doc still names them in code"
         ),
     )
+    checking.add_argument(
+        "--names-exclude",
+        action="append",
+        default=[],
+        metavar="GLOB",
+        help=(
+            "with --since, check no names in the Markdown files that match, though their paths "
+            "are still checked; can be given more than once (always skipped for names: "
+            "changelogs, release notes, migration and upgrade guides)"
+        ),
+    )
     checking.add_argument("--json", action="store_true", help="print the findings as JSON")
     checking.add_argument(
         "--format",
@@ -156,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     config = root / "pyproject.toml"
     try:
-        exclude, links_only = _settings(config)
+        exclude, links_only, names_exclude = _settings(config)
     except (OSError, ValueError) as error:
         print(f"atlasx: {config}: {error}", file=sys.stderr)
         return 2
@@ -164,7 +180,9 @@ def main(argv: list[str] | None = None) -> int:
     names: list[NameFinding] | None = None
     if args.since is not None:
         try:
-            names = check_names(root, args.since, excludes)
+            names = check_names(
+                root, args.since, excludes, names_exclude + tuple(args.names_exclude)
+            )
         except RevisionError as error:
             print(f"atlasx: {error}", file=sys.stderr)
             return 2
