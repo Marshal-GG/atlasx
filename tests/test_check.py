@@ -472,3 +472,25 @@ def test_the_ignore_marker_on_the_target_line_still_silences_a_wrapped_link(tmp_
         "See the [development\nguide](docs/guide.md) <!-- atlasx: ignore -->\n",
     )
     assert found(tmp_path) == []
+
+
+def test_html_attributes_are_checked_as_links(tmp_path):
+    write(
+        tmp_path,
+        "docs/guide.md",
+        "<picture>\n"
+        '  <source srcset="present.webp 1x, ignored.webp 2x">\n'
+        '  <source srcset="missing.webp 1x, ignored.webp 2x">\n'
+        "  <img src='missing.png' alt=\"literal src='not-a-link.png'\">\n"
+        "</picture>\n"
+        '<a href="../manual.html">Manual</a>\n'
+        '<img src="https://example.com/photo.png">\n'
+        '`<img src="in-code.png">`\n'
+        '```html\n<img src="in-fence.png">\n```\n',
+    )
+    write(tmp_path, "docs/present.webp")
+    assert found(tmp_path, links_only=True) == [
+        ("docs/guide.md", 3, "docs/missing.webp", "link"),
+        ("docs/guide.md", 4, "docs/missing.png", "link"),
+        ("docs/guide.md", 6, "manual.html", "link"),
+    ]

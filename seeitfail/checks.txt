@@ -138,9 +138,9 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_a_reference_definition_is_checked
 --- old
-        if "`" not in line and "](" not in line and "]:" not in line:
+        if "`" not in line and "](" not in line and "]:" not in line and "<" not in line:
 --- new
-        if "`" not in line and "](" not in line:
+        if "`" not in line and "](" not in line and "<" not in line:
 --- end
 
 === an indented fence is still a fence
@@ -158,9 +158,9 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_a_reference_definition_is_checked
 --- old
-        if "](" in line or "]:" in line:
+        if "](" in line or "]:" in line or "<" in line:
 --- new
-        if "](" in line:
+        if "](" in line or "<" in line:
 --- end
 
 === NO_COLOR keeps a terminal plain
@@ -357,4 +357,14 @@ expect: FAILED tests/test_wiki.py::test_a_title_no_page_can_be_named_by_is_refus
     if not _PAGE_TITLE.fullmatch(title):
 --- new
     if False:
+--- end
+
+=== HTML links are silently ignored
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_html_attributes_are_checked_as_links
+--- old
+            targets.extend(parser.targets)
+--- new
+            pass
 --- end

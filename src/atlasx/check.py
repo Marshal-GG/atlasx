@@ -9,6 +9,7 @@ import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -126,6 +127,23 @@ def markdown_files(root: Path, excludes: tuple[str, ...], tree: Tree | None = No
     return sorted(path for path in found if not _excluded(path, excludes))
 
 
+class _HtmlLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.targets: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        for attr, value in attrs:
+            if not value:
+                continue
+            if attr in {"src", "href"}:
+                self.targets.append(value)
+            elif attr == "srcset":
+                tokens = value.split()
+                if tokens:
+                    self.targets.append(tokens[0].rstrip(","))
+
+
 def check_file(
     root: Path, doc: str, tops: set[str], links_only: bool = False, tree: Tree | None = None
 ) -> list[Finding]:
@@ -173,10 +191,10 @@ def check_file(
         earlier = opened
         opened = _open_link_text(earlier, line)
         # Most lines hold no code, link or reference definition: skip them before any pattern.
-        if "`" not in line and "](" not in line and "]:" not in line:
+        if "`" not in line and "](" not in line and "]:" not in line and "<" not in line:
             continue
         targets = []
-        if "](" in line or "]:" in line:
+        if "](" in line or "]:" in line or "<" in line:
             # Link syntax written as code, such as `[x](docs/x.md)`, is an example, not a link.
             prose = _CODE.sub(lambda match: " " * len(match.group(0)), line)
             targets = [match.group(1) for match in _LINK.finditer(prose)]
@@ -191,6 +209,10 @@ def check_file(
                     for match in _LINK.finditer(joined)
                     if match.start() < len(earlier)
                 ]
+        if "<" in line:
+            parser = _HtmlLinks()
+            parser.feed(prose)
+            targets.extend(parser.targets)
         for raw in targets:
             link = _link_path(raw)
             if link is None:
