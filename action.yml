@@ -17,6 +17,9 @@ inputs:
   version:
     description: "The atlasx version to install (default: this action's own version)"
     default: ""
+  names:
+    description: "true to also report the functions, classes and settings that the change removed while a doc still names them; needs the history, so check out with fetch-depth: 0"
+    default: "false"
 
 runs:
   using: composite
@@ -27,7 +30,11 @@ runs:
         EXCLUDE: ${{ inputs.exclude }}
         LINKS_ONLY: ${{ inputs.links-only }}
         VERSION: ${{ inputs.version }}
+        NAMES: ${{ inputs.names }}
         ACTION_REF: ${{ github.action_ref }}
+        EVENT: ${{ github.event_name }}
+        PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        PUSHED_FROM: ${{ github.event.before }}
       run: |
         version="$VERSION"
         if [ -z "$version" ] && [[ "$ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -57,4 +64,35 @@ runs:
         if pipx run --spec "$spec" atlasx check --help | grep -q -- "--format"; then
           args+=(--format github)
         fi
+        # Names are compared with the code before the change: a pull request's base, or the commit
+        # a push started from.  Anything else has no change to compare with.
+        case "$NAMES" in
+          true)
+            case "$EVENT" in
+              pull_request | pull_request_target) since="$PULL_REQUEST_BASE" ;;
+              push) since="$PUSHED_FROM" ;;
+              *) since="" ;;
+            esac
+            if [ -z "$since" ]; then
+              echo "atlasx: names not checked: they are checked on a pull request or a push, not on $EVENT"
+            elif [ "$since" = 0000000000000000000000000000000000000000 ]; then
+              echo "atlasx: names not checked: this push made a new branch, with no commit before it to compare with"
+            elif ! git -C "$ROOT" cat-file -e "$since^{commit}" 2>/dev/null; then
+              if [ "$EVENT" = push ]; then
+                # A force-push can start from a commit that is no longer anywhere.
+                echo "atlasx: names not checked: $since, where the push started, is not in this clone"
+              else
+                echo "::error::atlasx: the pull request's base, $since, is not in this clone: check out with fetch-depth: 0" >&2
+                exit 2
+              fi
+            elif ! pipx run --spec "$spec" atlasx check --help | grep -q -- "--since"; then
+              echo "atlasx: the atlasx this action runs cannot check names; leave out version, or give a later one" >&2
+              exit 2
+            else
+              args+=(--since "$since")
+            fi
+            ;;
+          false | "") ;;
+          *) echo "atlasx: names must be true or false, not '$NAMES'" >&2; exit 2 ;;
+        esac
         pipx run --spec "$spec" atlasx "${args[@]}"

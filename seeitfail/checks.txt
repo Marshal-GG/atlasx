@@ -358,3 +358,233 @@ expect: FAILED tests/test_wiki.py::test_a_title_no_page_can_be_named_by_is_refus
 --- new
     if False:
 --- end
+
+=== names: a name that moved is not reported
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_name_that_moved_to_another_file_is_not_reported
+--- old
+        if entry.qualname[-1] in still or (doc, number, name) in seen:
+--- new
+        if (doc, number, name) in seen:
+--- end
+
+=== names: a name twice on a line is reported once
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_name_twice_on_a_line_is_reported_once
+--- old
+        if entry.qualname[-1] in still or (doc, number, name) in seen:
+--- new
+        if entry.qualname[-1] in still:
+--- end
+
+=== names: a name moved into a file not yet added to git is found
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_name_that_moved_to_another_file_is_not_reported
+--- old
+_GREP = ("grep", "-z", "-l", "-w", "-F", "--untracked")
+--- new
+_GREP = ("grep", "-z", "-l", "-w", "-F")
+--- end
+
+=== names: a file elsewhere that cannot be read still counts as defining
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_file_elsewhere_that_cannot_be_read_still_counts_as_defining
+--- old
+            still.update(name for name in names if re.search(rf"\b{re.escape(name)}\b", text))
+--- new
+            pass
+--- end
+
+=== names: a name still imported where it was is not reported
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_name_still_imported_where_it_was_is_not_reported
+--- old
+    if imports and isinstance(node, ast.ImportFrom):
+--- new
+    if False:
+--- end
+
+=== names: a star import can still supply the name
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_star_import_may_still_supply_the_name
+--- old
+        if isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names):
+--- new
+        if False:
+--- end
+
+=== names: a module __getattr__ can still supply the name
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_module_getattr_may_still_supply_the_name
+--- old
+        if "__getattr__" in names:
+--- new
+        if False:
+--- end
+
+=== names: a changed file that may define any name now is left alone
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_star_import_may_still_supply_the_name
+--- old
+            if bound is None:
+                # Not readable now, or able to define any name at run time: no telling.
+                continue
+            now = bound
+--- new
+            now = bound or set()
+--- end
+
+=== names: a name after another module is not ours
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_name_written_after_another_module_is_not_ours
+--- old
+    return not prefix or ".".join(prefix) in entry.modules
+--- new
+    return True
+--- end
+
+=== names: a class that went takes its attributes
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_class_that_went_takes_its_attributes
+--- old
+    classes = [entry for entry in gone if entry.is_class]
+--- new
+    classes = []
+--- end
+
+=== names: Python's own names are not counted
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_python_s_own_names_and_script_only_names_are_not_counted
+--- old
+            if not _dunder(name):
+--- new
+            if True:
+--- end
+
+=== names: what runs only as a script defines nothing
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_python_s_own_names_and_script_only_names_are_not_counted
+--- old
+        if isinstance(node, ast.If) and _is_main_guard(node.test):
+--- new
+        if False:
+--- end
+
+=== names: a package further out is not where the name was
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_name_written_after_another_module_is_not_ours
+--- old
+    tails.update(".".join(package[start:]) for start in range(len(package)))
+--- new
+    tails.update(".".join(parts[:end]) for end in range(1, len(parts)))
+    tails.update(".".join(package[start:]) for start in range(len(package)))
+--- end
+
+=== names: a module of the same name is still there
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_module_of_the_same_name_is_still_there
+--- old
+    found = names & modules
+--- new
+    found = set()
+--- end
+
+=== names: a package the code imported is not a name of the code
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_package_the_code_imported_is_not_a_name_of_the_code
+--- old
+    for name in imported:
+        found.pop((name,), None)
+--- new
+--- end
+
+=== names: code blocks are skipped
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_code_blocks_ignored_lines_and_excluded_docs_are_skipped
+--- old
+            fence = opening.group(1)
+            continue
+        if IGNORE_MARKER in line or "`" not in line:
+--- new
+            continue
+        if IGNORE_MARKER in line or "`" not in line:
+--- end
+
+=== names: a line with the marker is not checked
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_code_blocks_ignored_lines_and_excluded_docs_are_skipped
+--- old
+        if IGNORE_MARKER in line or "`" not in line:
+--- new
+        if "`" not in line:
+--- end
+
+=== names: excluded docs are not read
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_code_blocks_ignored_lines_and_excluded_docs_are_skipped
+--- old
+    for doc in markdown_files(root, excludes):
+--- new
+    for doc in markdown_files(root, ()):
+--- end
+
+=== names: a folder inside a repository reads its own files at the base
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_folder_inside_a_repository_can_be_checked
+--- old
+    prefix = (_git(root, "rev-parse", "--show-prefix") or "").strip()
+--- new
+    prefix = ""
+--- end
+
+=== names: compared from where the branches meet
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_names_are_compared_from_where_the_branches_meet
+--- old
+    return meeting.strip()
+--- new
+    return commit.strip()
+--- end
+
+=== names: --since outside git is refused
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_revision_that_cannot_be_used_is_refused
+--- old
+    if (_git(root, "rev-parse", "--is-inside-work-tree") or "").strip() != "true":
+--- new
+    if False:
+--- end
+
+=== names: a revision that cannot be used stops the command
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_the_command_refuses_a_revision_it_cannot_use
+--- old
+        except RevisionError as error:
+            print(f"atlasx: {error}", file=sys.stderr)
+            return 2
+--- new
+        except RevisionError:
+            names = []
+--- end

@@ -4,6 +4,13 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+- `atlasx check --since <rev>` also reports the functions, classes and settings that your Python
+  code defined at `<rev>` and no longer defines, wherever a doc still names them in code, such as
+  `` `refund()` `` or `` `Ledger.post` ``. A name that moved to another file is not reported.
+  Without `--since`, atlasx checks paths only, as before.
+- The GitHub Action's `names` input, `true` to check names on a pull request against its base,
+  and on a push against the commit it started from; check out with `fetch-depth: 0`.
+
 ## 2026.12.6 (2026-12-20)
 
 - atlasx runs as a [pre-commit](https://pre-commit.com) hook, `id: atlasx`, on the whole

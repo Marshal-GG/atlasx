@@ -12,11 +12,17 @@ from pathlib import Path
 from atlasx import colour
 from atlasx._version import __version__
 from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, Finding, check
+from atlasx.names import NameFinding, RevisionError, check_names
 
 
-def summary(findings: list[Finding], total: int) -> str:
-    """One line saying what was found in how many files."""
+def summary(findings: list[Finding], total: int, names: list[NameFinding] | None = None) -> str:
+    """One line saying what was found in how many files.
+
+    [names] is given when names were checked too (``--since``), even when it is empty.
+    """
     files = f"{total} Markdown file{'' if total == 1 else 's'}"
+    if names is not None:
+        return _summary_with_names(findings, names, files)
     if not findings:
         return f"No references to missing files in {files}"
     count = len(findings)
@@ -24,6 +30,35 @@ def summary(findings: list[Finding], total: int) -> str:
         "1 reference to a missing file" if count == 1 else f"{count} references to missing files"
     )
     return f"{found} in {len({finding.doc for finding in findings})} of {files}"
+
+
+def _summary_with_names(findings: list[Finding], names: list[NameFinding], files: str) -> str:
+    if not findings and not names:
+        return f"No references to missing files or removed names in {files}"
+    counts = []
+    if findings:
+        count = len(findings)
+        counts.append(
+            "1 reference to a missing file"
+            if count == 1
+            else f"{count} references to missing files"
+        )
+    if names:
+        count = len(names)
+        counts.append(
+            "1 reference to a removed name"
+            if count == 1
+            else f"{count} references to removed names"
+        )
+    docs = {finding.doc for finding in findings} | {name.doc for name in names}
+    return f"{' and '.join(counts)} in {len(docs)} of {files}"
+
+
+def _message(finding: Finding | NameFinding, target: str) -> str:
+    """What a finding says after its place, with its path or name written as [target]."""
+    if isinstance(finding, NameFinding):
+        return f"{target} is no longer defined (it was in {finding.was_in})"
+    return f"{target} does not exist"
 
 
 def _escape_message(value: str) -> str:
@@ -94,6 +129,14 @@ def main(argv: list[str] | None = None) -> int:
     checking.add_argument(
         "--links-only", action="store_true", help="check links only, not paths written as code"
     )
+    checking.add_argument(
+        "--since",
+        metavar="REV",
+        help=(
+            "also report the functions, classes and settings that the Python code defined at REV "
+            "and no longer defines, where a doc still names them in code"
+        ),
+    )
     checking.add_argument("--json", action="store_true", help="print the findings as JSON")
     checking.add_argument(
         "--format",
@@ -118,17 +161,29 @@ def main(argv: list[str] | None = None) -> int:
         print(f"atlasx: {config}: {error}", file=sys.stderr)
         return 2
     excludes = DEFAULT_EXCLUDES + exclude + tuple(args.exclude)
+    names: list[NameFinding] | None = None
+    if args.since is not None:
+        try:
+            names = check_names(root, args.since, excludes)
+        except RevisionError as error:
+            print(f"atlasx: {error}", file=sys.stderr)
+            return 2
     findings, total = check(root, excludes, links_only or args.links_only)
+    every: list[Finding | NameFinding] = list(findings)
+    if names is not None:
+        # One list in the order of the docs, each path before a name on the same line.
+        every = sorted([*findings, *names], key=lambda finding: (finding.doc, finding.line))
     if args.json:
-        print(json.dumps([dataclasses.asdict(finding) for finding in findings], indent=2))
+        print(json.dumps([dataclasses.asdict(finding) for finding in every], indent=2))
     elif args.format == "github":
-        for finding in findings:
-            message = _escape_message(f"{finding.target} does not exist")
+        for finding in every:
+            message = _escape_message(_message(finding, finding.target))
             print(f"::error file={_escape_property(finding.doc)},line={finding.line}::{message}")
-        print(summary(findings, total))
+        print(summary(findings, total, names))
     else:
         palette = colour.for_stream(sys.stdout)
-        for finding in findings:
-            print(f"{finding.doc}:{finding.line}: {palette.missing(finding.target)} does not exist")
-        print(palette.count(summary(findings, total), not findings))
-    return 1 if findings else 0
+        for finding in every:
+            said = _message(finding, palette.missing(finding.target))
+            print(f"{finding.doc}:{finding.line}: {said}")
+        print(palette.count(summary(findings, total, names), not every))
+    return 1 if every else 0

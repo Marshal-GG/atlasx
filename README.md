@@ -95,8 +95,9 @@ To leave a line out of the check, such as one with an example path, add
 ```
 
 Each reference to a missing file shows as an annotation on its line of the pull request. The
-inputs are `root`, `exclude` (globs separated by spaces), `links-only` and `version`, and the
-settings in the repository's `pyproject.toml` apply too. In any other CI, run `pipx install atlasx`, then
+inputs are `root`, `exclude` (globs separated by spaces), `links-only`, `version` and `names`
+(`true` to report the names a change removed while a doc still names them), and the settings in
+the repository's `pyproject.toml` apply too. In any other CI, run `pipx install atlasx`, then
 `atlasx check`; `--format github` prints the same annotations for GitHub Actions.
 
 ## As a pre-commit hook
@@ -128,6 +129,7 @@ went, and fixes the doc.
 | `--root PATH` | The repository to check. Default: the current folder. |
 | `--exclude GLOB` | Skip matching Markdown files, at the top of the repository or in any folder. You can give it more than once. |
 | `--links-only` | Check links only, not paths written as code. |
+| `--since REV` | Also report the functions, classes and settings that the Python code defined at `REV` and no longer defines, where a doc still names them in code, such as `` `refund()` ``. |
 | `--json` | Print the findings as JSON instead. |
 | `--format FORMAT` | `text` (the default), or `github` for one `::error` annotation per finding, which GitHub Actions shows on the pull request. Cannot be combined with `--json`. |
 

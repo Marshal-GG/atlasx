@@ -70,9 +70,56 @@ Each of these could look like a missing file without being one, so atlasx does n
   as present when `internal/layout` exists;
 - a footnote, such as `[^1]: Some text.`
 
+## Names, with --since
+
+`atlasx check --since <rev>` also reports the functions, classes and settings that your Python code
+defined at `<rev>` and no longer defines, wherever a doc still names them in code, such as
+`` `refund()` ``. Without `--since`, atlasx checks paths only, as above.
+
+A check of every name a doc mentions could not tell a stale name from a word that was never code:
+docs name packages, settings of other tools and classes from libraries all the time. A change can
+be told apart, so atlasx compares two versions of the code:
+
+1. **The base** is the commit where `<rev>` and `HEAD` meet, as `git diff <rev>...` reads it. On a
+   branch, `--since main` then counts only what the branch changed, not what was added to `main`
+   after it.
+2. **The Python files changed since the base** (`.py` and `.pyi`) are read at the base and as they
+   are on the disk now, changes not yet committed included, with Python's own parser. A file added
+   since the base is not read at the base, as it held nothing then.
+3. **A name went** when the base defined it and the file no longer does. The names counted are
+   functions, classes and settings at the top of a module, including those under `if` and `try`,
+   and the methods of a class, as `Class.method`. Names such as `__init__` are not counted, nor is
+   what runs only under `if __name__ == "__main__":`, nor a name the module also imports, such as
+   `brotli = None` after a failed `import brotli`.
+4. **A name that moved is not reported.** A name still defined or imported anywhere in the
+   repository's Python code now, under any module or class, or the name of a module or package
+   there, counts as present. So does a name in a Python file that this Python cannot read.
+5. **Each code span in the docs is matched** against the names that went, in the docs atlasx
+   already checks, outside code blocks and lines with the ignore marker.
+
+A code span names something that went when it is written in one of these ways:
+
+| Written | Matches |
+|---|---|
+| `` `refund` ``, `` `refund()` ``, `` `refund(order)` ``, `` `@refund` `` | `refund`, a function, class or setting at the top of a module |
+| `` `Ledger.post` `` | the method `post` of the class `Ledger`; `` `post` `` alone does not match it |
+| `` `app.refund` ``, `` `shop.app.refund` ``, `` `shop.refund` `` | `refund` in `shop/app.py`: before the name, its module, any tail of the module's dotted path, or the package the module is in, which may export it |
+| `` `Ledger.balance` `` | anything written after a class that went |
+
+Anything else written before a name keeps it from matching: `` `np.mean` `` and
+`` `self.refund` `` are not the repository's `mean` and `refund`. A package further out does not
+match either: `` `pydantic.Field` `` does not name a `Field` in `pydantic/v1/fields.py`.
+
+A file that changed but cannot be read as Python now, or that can supply any name at run time
+(a `from module import *`, or a module `__getattr__`), is left alone.
+
+Docs that list what was removed, such as an upgrade guide, name what went on purpose. Skip them as
+you skip a changelog, with `--exclude`, or mark each line with `<!-- atlasx: ignore -->`.
+
 ## The result
 
 Each reference to a missing file is one line: the Markdown file, the line number, and the missing
-path, all relative to the top of the repository. A last line counts them. The exit status is 1
-when anything is missing; [settings and output](../01_guide/01_settings_and_output.md) has the
+path, all relative to the top of the repository. With `--since`, each reference to a name that
+went is one line too, with the file that defined it. A last line counts them. The exit status is
+1 when anything is missing; [settings and output](../01_guide/01_settings_and_output.md) has the
 other formats and statuses.
