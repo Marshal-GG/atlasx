@@ -1,0 +1,235 @@
+about: where else a path is looked for: each mutation breaks one rule, and the named test must fail.
+
+=== a path may start from a folder of the settings
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_path_may_start_from_a_folder_that_the_settings_name
+expect: FAILED tests/test_elsewhere.py::test_a_path_may_start_from_a_folder_that_the_settings_name
+--- old
+for up in (folder, *path_roots)):
+--- new
+for up in (folder,)):
+--- end
+
+=== a folder that paths start from has to be there
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_folder_that_paths_start_from_has_to_be_there
+expect: FAILED tests/test_elsewhere.py::test_a_folder_that_paths_start_from_has_to_be_there
+--- old
+if not folder or not (root / folder).is_dir():
+--- new
+if not folder:
+--- end
+
+=== an empty name is no folder
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_folder_that_paths_start_from_has_to_be_there
+expect: FAILED tests/test_elsewhere.py::test_a_folder_that_paths_start_from_has_to_be_there
+--- old
+if not folder or not (root / folder).is_dir():
+--- new
+if not (root / folder).is_dir():
+--- end
+
+=== a path is looked for in the repository that is named
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_path_of_another_repository_is_looked_for_there
+expect: FAILED tests/test_elsewhere.py::test_a_path_of_another_repository_is_looked_for_there
+--- old
+                if others.has(span, about):
+                    continue
+--- new
+--- end
+
+=== a path only the other repository could have is read
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_path_only_the_other_repository_could_have_is_checked_too
+expect: FAILED tests/test_elsewhere.py::test_a_path_only_the_other_repository_could_have_is_checked_too
+--- old
+if path is None and (others is None or "/" not in span):
+--- new
+if path is None:
+--- end
+
+=== capitals do not matter in the name
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_path_only_the_other_repository_could_have_is_checked_too
+expect: FAILED tests/test_elsewhere.py::test_a_path_only_the_other_repository_could_have_is_checked_too
+--- old
+(?!\w)", re.I)
+--- new
+(?!\w)")
+--- end
+
+=== the name is a word of its own
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_name_that_is_part_of_a_word_names_no_repository
+expect: FAILED tests/test_elsewhere.py::test_a_name_that_is_part_of_a_word_names_no_repository
+--- old
+rf"(?<!\w){re.escape(name)}(?!\w)"
+--- new
+rf"{re.escape(name)}"
+--- end
+
+=== a path neither could have is this repository's
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_path_of_this_repository_is_found_whatever_is_named_beside_it
+expect: FAILED tests/test_elsewhere.py::test_a_path_of_this_repository_is_found_whatever_is_named_beside_it
+--- old
+            path = _code_path(span, read[1]) if read else None
+--- new
+            path = span if read else None
+--- end
+
+=== an item is about what it names itself
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+expect: FAILED tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+--- old
+while first and not _ITEM.match(lines[first]) and _goes_on
+--- new
+while first and _goes_on
+--- end
+
+=== an item ends where the next one starts
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_the_next_item_is_not_part_of_this_one
+expect: FAILED tests/test_elsewhere.py::test_the_next_item_is_not_part_of_this_one
+--- old
+and _goes_on(lines[last + 1]) and not _ITEM.match(lines[last + 1]):
+--- new
+and _goes_on(lines[last + 1]):
+--- end
+
+=== a row is about what it names itself
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+expect: FAILED tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+--- old
+    if lines[first].lstrip().startswith("|"):
+        return lines[first]
+--- new
+--- end
+
+=== a heading is no part of a paragraph
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+expect: FAILED tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+--- old
+bool(line.strip()) and not _HEADING.match(line) and not
+--- new
+bool(line.strip()) and not
+--- end
+
+=== a table is no part of the paragraph under it
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+expect: FAILED tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+--- old
+not _HEADING.match(line) and not line.lstrip().startswith("|")
+--- new
+not _HEADING.match(line)
+--- end
+
+=== a paragraph ends at an empty line
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+expect: FAILED tests/test_elsewhere.py::test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it
+--- old
+return bool(line.strip()) and not _HEADING
+--- new
+return not _HEADING
+--- end
+
+=== either of two repositories may have it
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_of_two_repositories_either_may_have_the_path
+expect: FAILED tests/test_elsewhere.py::test_of_two_repositories_either_may_have_the_path
+--- old
+        return any(_present(tree, "", path) for path, _, tree in self._paths(span, names))
+--- new
+        return any(_present(tree, "", path) for path, _, tree in self._paths(span, names[:1]))
+--- end
+
+=== a path from the doc's own folder is here
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_path_from_the_doc_s_folder_is_never_another_repository_s
+expect: FAILED tests/test_elsewhere.py::test_a_path_from_the_doc_s_folder_is_never_another_repository_s
+--- old
+                if not _an_example(path):
+                    add(number, resolved, "code")
+                continue
+--- new
+                if not _an_example(path):
+                    add(number, resolved, "code")
+--- end
+
+=== paths of a repository that is not here are not reported
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_paths_of_a_repository_that_is_not_here_are_counted_and_not_reported
+expect: FAILED tests/test_elsewhere.py::test_paths_of_a_repository_that_is_not_here_are_counted_and_not_reported
+--- old
+                if absent:
+                    if path is not None:
+                        others.not_looked_for[absent[0]] += 1
+                    continue
+--- new
+--- end
+
+=== they are counted
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_paths_of_a_repository_that_is_not_here_are_counted_and_not_reported
+expect: FAILED tests/test_elsewhere.py::test_paths_of_a_repository_that_is_not_here_are_counted_and_not_reported
+--- old
+                        others.not_looked_for[absent[0]] += 1
+--- new
+                        pass
+--- end
+
+=== GitHub is told how many too
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_paths_of_a_repository_that_is_not_here_are_counted_and_not_reported
+expect: FAILED tests/test_elsewhere.py::test_paths_of_a_repository_that_is_not_here_are_counted_and_not_reported
+--- old
+[summary(findings, total, names), *unseen, *about_pages]
+--- new
+[summary(findings, total, names), *about_pages]
+--- end
+
+=== the message names the other repository
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_what_is_missing_from_both_is_said_so
+expect: FAILED tests/test_elsewhere.py::test_what_is_missing_from_both_is_said_so
+--- old
+    if finding.repository:
+        return f"{target} does not exist here, nor in {finding.repository}"
+--- new
+--- end
+
+=== JSON names no repository where there is none
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_what_is_missing_from_both_is_said_so
+expect: FAILED tests/test_elsewhere.py::test_what_is_missing_from_both_is_said_so
+--- old
+if value or key != "repository"}
+--- new
+if True}
+--- end
+
+=== a table of numbers is refused
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_the_other_repositories_are_a_table_of_names_and_folders
+expect: FAILED tests/test_elsewhere.py::test_the_other_repositories_are_a_table_of_names_and_folders
+--- old
+or not all(isinstance(at, str) for at in value.values())
+--- new
+--- end
+
+=== a list is no table
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_the_other_repositories_are_a_table_of_names_and_folders
+expect: FAILED tests/test_elsewhere.py::test_the_other_repositories_are_a_table_of_names_and_folders
+--- old
+if not isinstance(value, dict) or not all
+--- new
+if not isinstance(value, (dict, list)) or not all
+--- end

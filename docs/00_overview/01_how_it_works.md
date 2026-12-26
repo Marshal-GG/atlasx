@@ -49,7 +49,8 @@ part of the path, and escapes such as `%20` are decoded.
 A path written as code is looked for from the top of the repository, from the file's folder and
 from each folder between them. One that starts with `./` or `../` is looked for from the file's
 folder only, as a link is. A line number after it, such as `:42` or `#L10-L20`, is not part of the
-path.
+path. [Two settings](../01_guide/01_settings_and_output.md#paths-that-are-somewhere-else) name other
+places to look in: folders that paths start from, and other repositories that the docs speak of.
 
 ### Docs that become a website
 

@@ -7,7 +7,8 @@ import os
 import posixpath
 import re
 import subprocess
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -57,6 +58,7 @@ _PAGES = (".md", ".mdx", ".markdown")
 _SITES = (".vitepress", ".vuepress", *(f"docusaurus.config.{end}" for end in ("js", "mjs", "ts")))
 """What is beside the docs of such a website, or above them."""
 _LOCATION = re.compile(r"(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)$")
+_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,8 @@ class Finding:
     """The missing path, relative to the root, with forward slashes."""
     kind: str
     """``link`` for a Markdown link, ``code`` for a path written as code."""
+    repository: str = ""
+    """The other repository it is missing from, as the docs call it; empty for this one."""
 
 
 def check(
@@ -78,11 +82,14 @@ def check(
     excludes: tuple[str, ...] = DEFAULT_EXCLUDES,
     links_only: bool = False,
     records: tuple[str, ...] = (),
+    path_roots: tuple[str, ...] = (),
+    others: Others | None = None,
 ) -> tuple[list[Finding], int]:
     """The references to missing files in [root]'s Markdown files, and how many files were read.
 
     In the docs that [records] matches only links are checked: a record of the past names files
-    that have gone since, on purpose.
+    that have gone since, on purpose.  A path written as code may also start from one of the
+    folders [path_roots], and may be a path of one of the [others] that its paragraph names.
     """
     root = root.resolve()
     tree = Tree(root)
@@ -90,7 +97,8 @@ def check(
     tops = {entry.name for entry in root.iterdir() if entry.is_dir()}
     findings: list[Finding] = []
     for doc in docs:
-        findings.extend(check_file(root, doc, tops, links_only or _excluded(doc, records), tree))
+        only = links_only or _excluded(doc, records)
+        findings.extend(check_file(root, doc, tops, only, tree, path_roots, others))
     ignored = _git_ignored(root, sorted({finding.target for finding in findings}))
     return [finding for finding in findings if finding.target not in ignored], len(docs)
 
@@ -147,6 +155,51 @@ class Tree:
         return (self.root / relative).exists()
 
 
+class Others:
+    """The other repositories that the docs speak of, each read when a path of it is first met."""
+
+    def __init__(self, root: Path, repositories: Mapping[str, str]) -> None:
+        self._folders = {name: root / folder for name, folder in repositories.items()}
+        self._called = {
+            name: re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.I) for name in repositories
+        }
+        self._read: dict[str, tuple[Tree, set[str]] | None] = {}
+        self.not_looked_for: Counter[str] = Counter()
+        """How many paths nobody could look for, by the repository whose folder is not here."""
+
+    def named_in(self, text: str) -> list[str]:
+        """The repositories that [text] names."""
+        return [name for name, called in self._called.items() if called.search(text)]
+
+    def absent(self, names: list[str]) -> list[str]:
+        """Those of [names] whose folder is not here, as on a machine that has this one alone."""
+        return [name for name in names if self._tree(name) is None]
+
+    def has(self, span: str, names: list[str]) -> bool:
+        """Whether [span] is a path of one of [names]."""
+        return any(_present(tree, "", path) for path, _, tree in self._paths(span, names))
+
+    def could_have(self, span: str, names: list[str]) -> tuple[str, str] | None:
+        """The path [span] is, and the first of [names] with the folder at the top that it names."""
+        return next(((path, name) for path, name, _ in self._paths(span, names)), None)
+
+    def _paths(self, span: str, names: list[str]) -> Iterator[tuple[str, str, Tree]]:
+        for name in names:
+            read = self._tree(name)
+            path = _code_path(span, read[1]) if read else None
+            if path is not None:
+                yield path, name, read[0]
+
+    def _tree(self, name: str) -> tuple[Tree, set[str]] | None:
+        if name not in self._read:
+            folder = self._folders[name]
+            self._read[name] = None
+            if folder.is_dir():
+                tops = {entry.name for entry in folder.iterdir() if entry.is_dir()}
+                self._read[name] = (Tree(folder), tops)
+        return self._read[name]
+
+
 def markdown_files(root: Path, excludes: tuple[str, ...], tree: Tree | None = None) -> list[str]:
     """The Markdown files under [root] to read, relative to it, sorted.
 
@@ -181,7 +234,13 @@ class _HtmlLinks(HTMLParser):
 
 
 def check_file(
-    root: Path, doc: str, tops: set[str], links_only: bool = False, tree: Tree | None = None
+    root: Path,
+    doc: str,
+    tops: set[str],
+    links_only: bool = False,
+    tree: Tree | None = None,
+    path_roots: tuple[str, ...] = (),
+    others: Others | None = None,
 ) -> list[Finding]:
     """The references to missing files in one Markdown file, [doc] relative to [root].
 
@@ -205,10 +264,10 @@ def check_file(
     # Link text that opened on an earlier line of this paragraph and has not closed yet.
     opened = ""
 
-    def add(number: int, target: str, kind: str) -> None:
+    def add(number: int, target: str, kind: str, repository: str = "") -> None:
         if (number, target) not in seen:
             seen.add((number, target))
-            findings.append(Finding(doc, number, target, kind))
+            findings.append(Finding(doc, number, target, kind, repository))
 
     for number, line in enumerate(lines, 1):
         if number in fenced:
@@ -254,20 +313,58 @@ def check_file(
         # A record of what changed names files that went on purpose, though its links should work.
         if links_only or records_changes:
             continue
+        about: list[str] | None = None
         for match in _CODE.finditer(line):
-            path = _code_path(match.group(1), tops)
-            if path is None or _names_a_repository(line, match):
+            span = match.group(1)
+            path = _code_path(span, tops)
+            if path is None and (others is None or "/" not in span):
                 continue
-            if path.startswith(("./", "../")):
+            if _names_a_repository(line, match):
+                continue
+            if path is not None and path.startswith(("./", "../")):
                 # The doc's folder is already in the resolved path. Don't try it twice.
                 resolved = _resolve(root, base, path)
                 if resolved is None or _present(tree, "", resolved):
                     continue
                 if not _an_example(path):
                     add(number, resolved, "code")
-            elif not _present(tree, folder, path):
+                continue
+            if path is not None and any(_present(tree, up, path) for up in (folder, *path_roots)):
+                continue
+            if others is not None:
+                if about is None:
+                    about = others.named_in(_paragraph(lines, number))
+                if others.has(span, about):
+                    continue
+                absent = others.absent(about)
+                if absent:
+                    if path is not None:
+                        others.not_looked_for[absent[0]] += 1
+                    continue
+                theirs = others.could_have(span, about)
+                if theirs is not None:
+                    add(number, theirs[0], "code", theirs[1])
+                    continue
+            if path is not None:
                 add(number, path, "code")
     return findings
+
+
+def _paragraph(lines: list[str], number: int) -> str:
+    """The paragraph, list item or table row that line [number] of [lines], from 1, is in."""
+    first = last = number - 1
+    if lines[first].lstrip().startswith("|"):
+        return lines[first]
+    while first and not _ITEM.match(lines[first]) and _goes_on(lines[first - 1]):
+        first -= 1
+    while last + 1 < len(lines) and _goes_on(lines[last + 1]) and not _ITEM.match(lines[last + 1]):
+        last += 1
+    return "\n".join(lines[first : last + 1])
+
+
+def _goes_on(line: str) -> bool:
+    """Whether [line] can be a part of a paragraph."""
+    return bool(line.strip()) and not _HEADING.match(line) and not line.lstrip().startswith("|")
 
 
 def _links(line: str, labels: set[str]) -> Iterator[re.Match]:

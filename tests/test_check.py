@@ -605,7 +605,7 @@ def test_many_findings_end_with_the_files_that_hold_the_most(tmp_path, capsys):
         "   1  docs/c.md",
         "   1  docs/d.md",
         "   2  in 2 other files",
-        "To leave a file out of the check: --exclude FILE, or exclude in pyproject.toml",
+        "To leave a file out of the check: --exclude FILE, or exclude in the settings",
     ]
 
 

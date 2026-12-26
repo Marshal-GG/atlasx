@@ -50,9 +50,39 @@ checked, as they name files and code that have gone since, on purpose.
 A glob matches from the top of the repository, and also from any folder: `drafts/*` skips the files
 in a `drafts` folder wherever it is. Letter case counts.
 
+`path-roots` and `other-repositories` say where else a path may be: see
+[below](#paths-that-are-somewhere-else).
+
 `pages`, `pages-exclude`, `code` and `tests` say which code needs a page: see
 [pages and code](04_pages_and_code.md#settings). `records`, `tests`, `python-roots` and `index` are the
 atlas's: see [the atlas](03_the_atlas.md#settings).
+
+### Paths that are somewhere else
+
+A path written as code is looked for from the top of the repository and from the doc's own folder.
+Two settings name other places. Both are for paths written as code: a link has to work where people
+click it.
+
+`path-roots` names folders of the repository that a path may start from. It is for docs that give
+the commands of an app as they are run in its folder, such as `node scripts/stage.js` for
+`desktop/scripts/stage.js`:
+
+```toml
+path-roots = ["desktop"]
+```
+
+`other-repositories` names the repositories your docs speak of, each with its folder from the top of
+this one:
+
+```toml
+[other-repositories]
+Till = "../till"
+```
+
+A path is then looked for in that folder too when its paragraph, list item or table row names the
+repository, in capitals or not, as in "Till has the same in `apps/desk/main.py`". One that is in
+neither is reported, with the name. Where that folder is not there, as on a CI machine that has only
+this repository, its paths are not looked for, and a line says how many there were.
 
 ## The formats
 

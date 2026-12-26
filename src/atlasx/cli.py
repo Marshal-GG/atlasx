@@ -14,7 +14,7 @@ from pathlib import Path
 
 from atlasx import atlas, colour, mcp, pages, questions
 from atlasx._version import __version__
-from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, TEST_DATA, Finding, check
+from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, TEST_DATA, Finding, Others, check
 from atlasx.languages import READERS, language_of, spoken
 from atlasx.names import NameFinding, RevisionError, _git, check_names
 from atlasx.pages import Change, PageFinding, Pages
@@ -65,6 +65,8 @@ def _message(finding: Finding | NameFinding, target: str) -> str:
         return f"{target} is no longer defined (it was in {finding.was_in})"
     if finding.kind == "describes" and ("*" in finding.target or "?" in finding.target):
         return f"no file matches {target}"
+    if finding.repository:
+        return f"{target} does not exist here, nor in {finding.repository}"
     return f"{target} does not exist"
 
 
@@ -190,8 +192,10 @@ _LISTS = (
     "records",
     "tests",
     "python-roots",
+    "path-roots",
 )
 _SWITCHES = ("links-only", "pages")
+_TABLES = ("other-repositories",)
 
 
 def _read_settings(root: Path) -> dict:
@@ -234,7 +238,7 @@ def _table(path: Path, names: tuple[str, ...]) -> dict | None:
 def _check_settings(settings: dict, table: str) -> None:
     before = f"{table}." if table else ""
     for key in settings:
-        if key not in (*_LISTS, *_SWITCHES, "index"):
+        if key not in (*_LISTS, *_SWITCHES, *_TABLES, "index"):
             raise ValueError(f"unknown setting{f' in [{table}]' if table else ''}: {key}")
     for key in _LISTS:
         value = settings.get(key, [])
@@ -243,8 +247,24 @@ def _check_settings(settings: dict, table: str) -> None:
     for key in _SWITCHES:
         if not isinstance(settings.get(key, False), bool):
             raise ValueError(f"{before}{key} must be true or false")
+    for key in _TABLES:
+        value = settings.get(key, {})
+        if not isinstance(value, dict) or not all(isinstance(at, str) for at in value.values()):
+            raise ValueError(f"{before}{key} must be a table of names and folders")
     if not isinstance(settings.get("index", ""), str):
         raise ValueError(f"{before}index must be a string")
+
+
+def _path_roots(root: Path, settings: dict) -> tuple[str, ...]:
+    """The folders of the repository at [root] that paths in its docs may start from.
+
+    Raises ValueError when one is not there: a setting is out of date as a doc is.
+    """
+    folders = tuple(folder.strip("/") for folder in settings.get("path-roots", []))
+    for folder in folders:
+        if not folder or not (root / folder).is_dir():
+            raise ValueError(f"path-roots: {folder or 'an empty name'} is not a folder")
+    return folders
 
 
 def _page_settings(settings: dict, excludes: tuple[str, ...] = ()) -> pages.Settings:
@@ -435,6 +455,7 @@ def _check(args: argparse.Namespace) -> int:
         return 2
     try:
         settings = _read_settings(root)
+        path_roots = _path_roots(root, settings)
         message = None if args.message is None else _message_in(Path(args.message))
         index = settings.get("index", atlas.DEFAULT_INDEX)
     except (OSError, ValueError) as error:
@@ -459,7 +480,9 @@ def _check(args: argparse.Namespace) -> int:
     except RevisionError as error:
         print(f"atlasx: {error}", file=sys.stderr)
         return 2
-    findings, total = check(root, excludes, links_only, records)
+    beside = settings.get("other-repositories")
+    others = Others(root, beside) if beside else None
+    findings, total = check(root, excludes, links_only, records, path_roots, others)
     findings += known.missing()
     undescribed = known.undescribed() if args.pages or settings.get("pages", False) else None
     every: list[Finding | NameFinding | PageFinding] = [
@@ -471,20 +494,24 @@ def _check(args: argparse.Namespace) -> int:
     # One list in the order of the files, each path before a name on the same line.
     every.sort(key=lambda finding: (finding.doc, finding.line))
     about_pages = _pages_summary(known, change, None if undescribed is None else len(undescribed))
+    left = others.not_looked_for if others else {}
+    unseen = [_not_looked_for(name, count) for name, count in left.items()]
     excuses = [_excused(excuse) for excuse in change.excuses] if change else []
     if args.json:
-        print(json.dumps([dataclasses.asdict(finding) for finding in every], indent=2))
+        print(json.dumps([_as_dict(finding) for finding in every], indent=2))
     elif args.format == "github":
         for doc, line, said in _said(every):
             print(f"::error file={_escape_property(doc)},line={line}::{_escape_message(said)}")
         for said in excuses:
             print(f"::notice::{_escape_message(said)}")
-        print("\n".join([summary(findings, total, names), *about_pages]))
+        print("\n".join([summary(findings, total, names), *unseen, *about_pages]))
     else:
         palette = colour.for_stream(sys.stdout)
         for doc, line, said in _said(every, palette.missing):
             print(f"{doc}:{line}: {said}")
         print(palette.count(summary(findings, total, names), not (findings or names)))
+        for said in unseen:
+            print(said)
         in_step = not (undescribed or (change and change.findings))
         for said in about_pages:
             print(palette.count(said, in_step))
@@ -498,6 +525,17 @@ def _check(args: argparse.Namespace) -> int:
         for said in _where_most_are([finding.doc for finding in (*findings, *(names or ()))]):
             print(said)
     return 1 if every else 0
+
+
+def _as_dict(finding: Finding | NameFinding | PageFinding) -> dict:
+    """[finding] for the JSON output, which names another repository only where there is one."""
+    fields = dataclasses.asdict(finding)
+    return {key: value for key, value in fields.items() if value or key != "repository"}
+
+
+def _not_looked_for(name: str, count: int) -> str:
+    """What to say of the paths of the repository [name], whose folder is not here."""
+    return f"{count} path{' was' if count == 1 else 's were'} not looked for: {name} is not here"
 
 
 def _message_in(path: Path) -> str:

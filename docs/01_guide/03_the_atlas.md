@@ -113,7 +113,7 @@ The same files always give the same index, byte for byte, on any computer.
   repository: when a `package.json` above the importing file says so, as `workspace:*` and
   `file:../money` do; when both are in the workspace that `workspaces` in a `package.json` lists,
   and the version asked for does not start with another number; or when the file is the package's
-  own, and it has `exports`. What it gives is found by its `exports`, `main` and the like. When two
+  own, and it has `"exports"`. What it gives is found by its `"exports"`, `"main"` and the like. When two
   folders fit, it is left out, and so is one named as a module of Node's own. A path to a built file
   reaches its source, where `outDir` in a `tsconfig.json` says which folder is built to, or where
   the package has a file of that name in its folder or in `src`.

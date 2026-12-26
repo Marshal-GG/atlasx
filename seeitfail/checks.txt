@@ -209,7 +209,7 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_invalid_settings_are_reported_on_stderr
 --- old
-        if key not in (*_LISTS, *_SWITCHES, "index"):
+        if key not in (*_LISTS, *_SWITCHES, *_TABLES, "index"):
             raise ValueError(f"unknown setting{f' in [{table}]' if table else ''}: {key}")
 --- new
         pass
@@ -582,11 +582,11 @@ expect: FAILED tests/test_names.py::test_the_command_refuses_a_revision_it_canno
     except RevisionError as error:
         print(f"atlasx: {error}", file=sys.stderr)
         return 2
-    findings, total
+    beside =
 --- new
     except RevisionError:
         names = []
-    findings, total
+    beside =
 --- end
 
 === names: a doc about the past is not read for names
@@ -3300,9 +3300,9 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_the_text_of_a_link_to_a_repository_is_its_name
 --- old
-            if path is None or _names_a_repository(line, match):
+            if _names_a_repository(line, match):
 --- new
-            if path is None:
+            if False:
 --- end
 
 === changelogs of any name are the past
@@ -3585,9 +3585,9 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_only_the_links_of_a_record_are_checked
 expect: FAILED tests/test_check.py::test_only_the_links_of_a_record_are_checked
 --- old
-    findings, total = check(root, excludes, links_only, records)
+    findings, total = check(root, excludes, links_only, records, path_roots, others)
 --- new
-    findings, total = check(root, excludes, links_only)
+    findings, total = check(root, excludes, links_only, (), path_roots, others)
 --- end
 
 === a folder that only a build makes is asked of as a folder

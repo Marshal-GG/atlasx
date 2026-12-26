@@ -18,6 +18,10 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   files and code that have gone since. Until now the setting was the atlas's alone.
 - The settings can be in a file of their own, `atlasx.toml`, for a repository without a
   `pyproject.toml`.
+- The setting `path-roots` names folders that the paths in the docs may start from, such as that of
+  an app whose commands the docs give as they are run there.
+- The setting `other-repositories` names the repositories the docs speak of. A path in a paragraph
+  that names one of them is looked for there too.
 - JavaScript and TypeScript, beside Python, in the atlas and in `atlasx check --since`: functions,
   classes with their methods, exported constants, interfaces, types and enums, in `.js`, `.mjs`,
   `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` files. The atlas follows their imports, also

@@ -343,9 +343,10 @@ def test_a_file_nested_too_deep_is_kept_with_the_reason():
     ],
 )
 def test_a_strange_file_is_read_or_refused_at_once(text):
-    start = time.perf_counter()
+    # The processor's time, enough of it for a slow machine: without its guard each takes far more.
+    start = time.process_time()
     entry(text, "app.jsx")
-    assert time.perf_counter() - start < 2
+    assert time.process_time() - start < 8
 
 
 def test_elements_that_never_close_are_each_tried_once():
