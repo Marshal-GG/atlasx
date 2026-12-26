@@ -42,6 +42,11 @@ atlasx = "atlasx.cli:main"
 [dependency-groups]
 dev = ["pytest>=9.2", "ruff>=0.17.7"]
 
+[tool.atlasx]
+pages = true
+# Each holds a line or two, and nothing a page could say.
+pages-exclude = ["src/atlasx/__init__.py", "src/atlasx/__main__.py", "src/atlasx/_version.py"]
+
 [tool.hatch.version]
 path = "src/atlasx/_version.py"
 

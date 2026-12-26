@@ -5,3 +5,10 @@
   language: python
   pass_filenames: false
   always_run: true
+- id: atlasx-commit
+  name: atlasx (commit)
+  description: Refuse a commit that changes code without the page that describes it.
+  entry: atlasx check --staged --message
+  language: python
+  stages: [commit-msg]
+  always_run: true

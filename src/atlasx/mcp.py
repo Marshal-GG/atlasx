@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import IO
 
-from atlasx import atlas, questions
+from atlasx import atlas, pages, questions
 from atlasx._version import __version__
 
 # The protocol versions this server can speak, newest last.
@@ -21,7 +21,8 @@ VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 INSTRUCTIONS = (
     "Ask these tools about the repository's Python, JavaScript and TypeScript code and its "
     "Markdown docs before you change, delete or add code: whether a name already exists, what "
-    "depends on it, which docs mention it and which tests cover it. Every answer is about the "
+    "depends on it, which docs mention it, which page describes it and which tests cover it. "
+    "Every answer is about the "
     "files as they are now."
 )
 
@@ -59,6 +60,15 @@ TOOLS = [
             "Which Markdown docs cite a file by its path, or a name written as code? Use it "
             "when you change or remove something, to find the docs to update. Records of the "
             "past, such as changelogs, are listed apart and are not to be edited."
+        ),
+    },
+    {
+        "name": "what_page_describes_this",
+        "question": "pages",
+        "description": (
+            "Which Markdown page says that it describes this file? Use it when you change a file "
+            "of code: the page changes with it, in the same commit. Takes the file's path from "
+            "the root of the repository."
         ),
     },
     {
@@ -103,9 +113,12 @@ def tool_list() -> list[dict]:
 class Server:
     """Answers MCP messages about the repository at [root]."""
 
-    def __init__(self, root: Path, settings: atlas.Settings) -> None:
+    def __init__(
+        self, root: Path, settings: atlas.Settings, about_pages: pages.Settings | None = None
+    ) -> None:
         self.root = root
         self.settings = settings
+        self.about_pages = about_pages
         self._known: questions.Atlas | None = None
 
     def atlas(self) -> questions.Atlas:
@@ -173,6 +186,9 @@ class Server:
             name = name or ""
         if not isinstance(name, str) or (not name.strip() and question != "duplicates"):
             return _result(ident, _text(f"{tool['name']} needs a name: pass it as name.", True))
+        if question == "pages":
+            answer = pages.pages(pages.Pages(self.root, self.about_pages), name)
+            return _result(ident, _text(answer.text(), False))
         known = self.atlas()
         if question == "duplicates":
             answer = questions.duplicates(known, name)
@@ -214,6 +230,6 @@ def serve(server: Server, reader: IO[bytes], writer: IO[bytes]) -> None:
             writer.flush()
 
 
-def main(root: Path, settings: atlas.Settings) -> int:
-    serve(Server(root, settings), sys.stdin.buffer, sys.stdout.buffer)
+def main(root: Path, settings: atlas.Settings, about_pages: pages.Settings | None = None) -> int:
+    serve(Server(root, settings, about_pages), sys.stdin.buffer, sys.stdout.buffer)
     return 0

@@ -92,6 +92,17 @@ def test_a_path_written_as_code_is_checked(tmp_path):
     assert found(tmp_path) == [("README.md", 1, "src/old.py", "code")]
 
 
+def test_only_the_links_of_a_record_are_checked(tmp_path, capsys):
+    write(tmp_path, "notes/2026.md", "It was in `src/old.py`; see [the plan](plan.md).\n")
+    write(tmp_path, "src/app.py")
+    write(tmp_path, "pyproject.toml", '[tool.atlasx]\nrecords = ["notes/*"]\n')
+    assert main(["check", "--root", str(tmp_path)]) == 1
+    assert (
+        capsys.readouterr().out.splitlines()[0] == "notes/2026.md:1: notes/plan.md does not exist"
+    )
+    assert len(found(tmp_path)) == 2
+
+
 def test_a_path_with_a_line_anchor_or_a_folder_is_checked(tmp_path):
     write(tmp_path, "README.md", "`src/app.py#L10-L20` `src/` `src/gone/` `./src/app.py`\n")
     write(tmp_path, "src/app.py")
@@ -542,6 +553,22 @@ def test_in_a_git_repository_ignored_build_output_is_not_reported(tmp_path):
         "Run `dist/app.exe` from [the build](dist/app.exe), or `src/gone.py`.\n",
     )
     assert found(tmp_path) == [("README.md", 1, "src/gone.py", "code")]
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_a_folder_that_only_a_build_makes_is_not_reported(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    # With Windows' line endings, git takes the empty line for a pattern that any folder matches.
+    (tmp_path / ".gitignore").write_bytes(b"dist/\r\n\r\n!web/kept/dist/\r\n")
+    write(tmp_path, "web/app.js")
+    write(
+        tmp_path, "README.md", "`web/dist` `web/gone` `web/kept/dist` [x](web/dist) [y](web/old)\n"
+    )
+    assert [target for _, _, target, _ in found(tmp_path)] == [
+        "web/old",
+        "web/gone",
+        "web/kept/dist",
+    ]
 
 
 def test_the_command_names_each_finding_and_exits_with_1(tmp_path, capsys):

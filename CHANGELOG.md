@@ -4,6 +4,20 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+- A page can say which code it describes, in a comment such as
+  `<!-- atlasx: describes src/app.py src/shop/ -->`. `atlasx check --since <rev>` then reports code
+  that changed without its page, and `atlasx check --staged` does so for the commit being made. A
+  commit whose docs need no change says why in its message: `Docs: none, <why>`.
+- `atlasx pages` lists which page describes each code file, and the code no page describes, which
+  `atlasx check --pages`, or `pages = true` in the settings, reports. `atlasx stale` lists the pages
+  whose code has changed since they last did.
+- The GitHub Action's `pages` input, and a `commit-msg` hook for pre-commit, `id: atlasx-commit`.
+- A folder that only a build makes, such as `web/dist`, is no longer reported when `.gitignore`
+  names it as a folder, `dist/`, and the doc writes it without the slash.
+- In the docs that the `records` setting names, only links are checked: a record of the past names
+  files and code that have gone since. Until now the setting was the atlas's alone.
+- The settings can be in a file of their own, `atlasx.toml`, for a repository without a
+  `pyproject.toml`.
 - JavaScript and TypeScript, beside Python, in the atlas and in `atlasx check --since`: functions,
   classes with their methods, exported constants, interfaces, types and enums, in `.js`, `.mjs`,
   `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` files. The atlas follows their imports, also

@@ -199,7 +199,7 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_excludes_from_the_root_add_to_defaults_and_command_line_globs
 --- old
-    excludes = DEFAULT_EXCLUDES + exclude + tuple(args.exclude)
+    excludes = DEFAULT_EXCLUDES + tuple(settings.get("exclude", [])) + tuple(args.exclude)
 --- new
     excludes = DEFAULT_EXCLUDES + tuple(args.exclude)
 --- end
@@ -209,8 +209,8 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_invalid_settings_are_reported_on_stderr
 --- old
-        if key not in (*_LISTS, "links-only", "index"):
-            raise ValueError(f"unknown setting in [tool.atlasx]: {key}")
+        if key not in (*_LISTS, *_SWITCHES, "index"):
+            raise ValueError(f"unknown setting{f' in [{table}]' if table else ''}: {key}")
 --- new
         pass
 --- end
@@ -579,12 +579,14 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_the_command_refuses_a_revision_it_cannot_use
 --- old
-        except RevisionError as error:
-            print(f"atlasx: {error}", file=sys.stderr)
-            return 2
+    except RevisionError as error:
+        print(f"atlasx: {error}", file=sys.stderr)
+        return 2
+    findings, total
 --- new
-        except RevisionError:
-            names = []
+    except RevisionError:
+        names = []
+    findings, total
 --- end
 
 === names: a doc about the past is not read for names
@@ -642,9 +644,9 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_a_doc_can_be_left_out_of_the_names_check_alone
 --- old
-                root, args.since, excludes, names_exclude + tuple(args.names_exclude), index
+    names_excludes = tuple(settings.get("names-exclude", [])) + tuple(args.names_exclude)
 --- new
-                root, args.since, excludes, tuple(args.names_exclude), index
+    names_excludes = tuple(args.names_exclude)
 --- end
 
 === names: --names-exclude is used
@@ -652,9 +654,9 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_a_doc_can_be_left_out_of_the_names_check_alone
 --- old
-                root, args.since, excludes, names_exclude + tuple(args.names_exclude), index
+    names_excludes = tuple(settings.get("names-exclude", [])) + tuple(args.names_exclude)
 --- new
-                root, args.since, excludes, names_exclude, index
+    names_excludes = tuple(settings.get("names-exclude", []))
 --- end
 
 === names: a names-exclude that is not a list of globs is refused
@@ -662,7 +664,7 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_a_names_exclude_that_is_not_a_list_of_globs_is_refused
 --- old
-            raise ValueError(f"tool.atlasx.{key} must be a list of strings")
+            raise ValueError(f"{before}{key} must be a list of strings")
 --- new
             value = []
 --- end
@@ -3340,9 +3342,9 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_many_findings_end_with_the_files_that_hold_the_most
 --- old
-        for line in _where_most_are([finding.doc for finding in every]):
+        for said in _where_most_are([finding.doc for finding in (*findings, *(names or ()))]):
 --- new
-        for line in []:
+        for said in ():
 --- end
 
 === the files past the first few are counted together
@@ -3576,4 +3578,44 @@ enumerate(lines, 1) if number not in fenced)
 --- new
 enumerate(lines, 1))
     labels
+--- end
+
+=== only the links of a record are checked
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_only_the_links_of_a_record_are_checked
+expect: FAILED tests/test_check.py::test_only_the_links_of_a_record_are_checked
+--- old
+    findings, total = check(root, excludes, links_only, records)
+--- new
+    findings, total = check(root, excludes, links_only)
+--- end
+
+=== a folder that only a build makes is asked of as a folder
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not_reported
+expect: FAILED tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not_reported
+--- old
+    asked = [form for path in paths for form in (path, path + "/")]
+--- new
+    asked = paths
+--- end
+
+=== an empty line of a .gitignore ignores nothing
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not_reported
+expect: FAILED tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not_reported
+--- old
+        if pattern and not pattern.startswith("!")
+--- new
+        if not pattern.startswith("!")
+--- end
+
+=== a pattern with ! takes a path back
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not_reported
+expect: FAILED tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not_reported
+--- old
+        if pattern and not pattern.startswith("!")
+--- new
+        if pattern
 --- end

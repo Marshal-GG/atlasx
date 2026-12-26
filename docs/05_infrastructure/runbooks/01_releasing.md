@@ -1,5 +1,7 @@
 # Releasing
 
+<!-- atlasx: describes scripts/version.py .github/workflows/release.yml -->
+
 ## Version numbers
 
 A version is YEAR.MONTH.PATCH, such as 2026.12.0. The month has no leading zero. PATCH counts the

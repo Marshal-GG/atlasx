@@ -1,5 +1,10 @@
 # The atlas
 
+<!-- atlasx: describes
+  src/atlasx/atlas.py src/atlasx/questions.py src/atlasx/mcp.py
+  src/atlasx/python.py src/atlasx/javascript.py
+-->
+
 A draft. The atlas is a map of your repository's Python, JavaScript and TypeScript code and its
 Markdown docs, for you and for your coding agent. It answers five questions before you change,
 delete or add code:
@@ -58,7 +63,8 @@ Any other MCP client starts it the same way: the command `atlasx`, with the argu
 in the repository, or with `--root` pointing at it. Its tools are `does_this_exist`,
 `what_depends_on_this`, `what_docs_mention_this`, `what_tests_cover_this` and
 `what_is_defined_twice`, each taking `name`. Their answers are the commands' answers, word for
-word.
+word. One more, `what_page_describes_this`, answers as `atlasx pages FILE` does: see
+[pages and code](04_pages_and_code.md).
 
 ## The index, and keeping it fresh
 
@@ -149,10 +155,9 @@ The same files always give the same index, byte for byte, on any computer.
 
 ## Settings
 
-In `[tool.atlasx]` of the repository's `pyproject.toml`, all optional:
+In [the settings file](01_settings_and_output.md#settings-in-a-file), all optional:
 
 ```toml
-[tool.atlasx]
 records = ["notes/*"]          # more docs that are records of the past
 tests = ["checks/*"]           # more files that are tests
 python-roots = ["lib"]         # folders imports start from, when __init__.py files do not say

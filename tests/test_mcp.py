@@ -138,6 +138,7 @@ def test_the_tools_are_listed_with_what_they_need(tmp_path):
         "what_depends_on_this",
         "what_docs_mention_this",
         "what_is_defined_twice",
+        "what_page_describes_this",
         "what_tests_cover_this",
     ]
     assert tools["does_this_exist"]["inputSchema"]["required"] == ["name"]

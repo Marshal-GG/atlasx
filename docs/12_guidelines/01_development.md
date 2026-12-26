@@ -1,5 +1,7 @@
 # Development
 
+<!-- atlasx: describes scripts/wiki.py src/atlasx/reader.py src/atlasx/languages.py -->
+
 ## Setting up
 
 You need Python 3.11 or newer, git, and [uv](https://docs.astral.sh/uv/) or pip.
@@ -31,7 +33,7 @@ of these, and the tests on Linux, Windows and macOS.
 
 ## atlasx checks itself
 
-`seeitfail/checks.txt` holds a mutation for each of atlasx's guards: each breaks one, and names the
+The files in `seeitfail/` hold a mutation for each of atlasx's guards: each breaks one, and names the
 test that must fail. When you add a guard, add its test, and a mutation that proves the test
 catches it.
 

@@ -74,16 +74,23 @@ class Finding:
 
 
 def check(
-    root: Path, excludes: tuple[str, ...] = DEFAULT_EXCLUDES, links_only: bool = False
+    root: Path,
+    excludes: tuple[str, ...] = DEFAULT_EXCLUDES,
+    links_only: bool = False,
+    records: tuple[str, ...] = (),
 ) -> tuple[list[Finding], int]:
-    """The references to missing files in [root]'s Markdown files, and how many files were read."""
+    """The references to missing files in [root]'s Markdown files, and how many files were read.
+
+    In the docs that [records] matches only links are checked: a record of the past names files
+    that have gone since, on purpose.
+    """
     root = root.resolve()
     tree = Tree(root)
     docs = [doc for doc in markdown_files(root, tuple(excludes), tree) if not is_test_data(doc)]
     tops = {entry.name for entry in root.iterdir() if entry.is_dir()}
     findings: list[Finding] = []
     for doc in docs:
-        findings.extend(check_file(root, doc, tops, links_only, tree))
+        findings.extend(check_file(root, doc, tops, links_only or _excluded(doc, records), tree))
     ignored = _git_ignored(root, sorted({finding.target for finding in findings}))
     return [finding for finding in findings if finding.target not in ignored], len(docs)
 
@@ -500,13 +507,18 @@ def _git_files(root: Path, *options: str) -> list[str] | None:
 
 
 def _git_ignored(root: Path, paths: list[str]) -> set[str]:
-    """Those of [paths] that git ignores, such as build output, which a doc may name."""
+    """Those of [paths] that git ignores, such as build output, which a doc may name.
+
+    Each is asked of as a file and as a folder: `dist/` in ``.gitignore`` is only about a folder,
+    and git cannot see that a path that is not there would be one.
+    """
     if not paths:
         return set()
+    asked = [form for path in paths for form in (path, path + "/")]
     try:
         done = subprocess.run(
-            ["git", "-C", str(root), "check-ignore", "-z", "--stdin"],
-            input="\0".join(paths).encode("utf-8"),
+            ["git", "-C", str(root), "check-ignore", "-v", "-z", "--stdin"],
+            input="\0".join(asked).encode("utf-8"),
             capture_output=True,
             check=False,
         )
@@ -514,7 +526,15 @@ def _git_ignored(root: Path, paths: list[str]) -> set[str]:
         return set()
     if done.returncode not in (0, 1):
         return set()
-    return {path for path in done.stdout.decode("utf-8", "replace").split("\0") if path}
+    # Four parts for each path: the file, the line and the pattern that matched, then the path.
+    said = done.stdout.decode("utf-8", "replace").split("\0")
+    return {
+        path.rstrip("/")
+        for pattern, path in zip(said[2::4], said[3::4], strict=False)
+        # With "!" the pattern takes the path back.  And where a .gitignore's lines end in CRLF,
+        # git takes an empty one for a pattern that any folder matches.
+        if pattern and not pattern.startswith("!")
+    }
 
 
 def _walked_markdown_files(root: Path) -> list[str]:

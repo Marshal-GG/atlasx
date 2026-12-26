@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The names check compares with the commit before the change, so it needs the history.
+          # Names and pages are compared with the commit before the change, so it needs the history.
           fetch-depth: 0
       - uses: ./
       - uses: ./
@@ -84,3 +84,4 @@ jobs:
           exclude: "docs/* drafts/*"
           links-only: "true"
           names: "true"
+          pages: "true"

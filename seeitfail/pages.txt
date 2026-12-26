@@ -1,0 +1,338 @@
+about: pages and the code they describe: each mutation breaks one rule, and the named test must fail.
+
+=== a marker in a code span is an example
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_marker_written_as_code_is_an_example
+expect: FAILED tests/test_pages.py::test_a_marker_written_as_code_is_an_example
+--- old
+"" if number in fenced else _CODE.sub(lambda match: " " * len(match.group(0)), line)
+--- new
+"" if number in fenced else line
+--- end
+
+=== a marker in a code block is an example
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_marker_written_as_code_is_an_example
+expect: FAILED tests/test_pages.py::test_a_marker_written_as_code_is_an_example
+--- old
+    fenced = _fenced(lines)
+--- new
+    fenced = set()
+--- end
+
+=== a described path that is not there is reported
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_path_that_is_not_there_is_reported
+expect: FAILED tests/test_pages.py::test_a_path_that_is_not_there_is_reported
+--- old
+            if not self._there(each)
+--- new
+            if False
+--- end
+
+=== a described path can start at the page
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_path_starting_with_a_dot_is_read_from_the_page
+expect: FAILED tests/test_pages.py::test_a_path_starting_with_a_dot_is_read_from_the_page
+--- old
+    folder = posixpath.dirname(doc) if written.startswith(("./", "../")) else ""
+--- new
+    folder = ""
+--- end
+
+=== a folder describes only its code
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_folder_describes_its_code_and_nothing_else
+expect: FAILED tests/test_pages.py::test_a_folder_describes_its_code_and_nothing_else
+--- old
+        if self.is_code(name) and not self.is_generated(name):
+            for folder
+--- new
+        if True:
+            for folder
+--- end
+
+=== what a program writes needs no page
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_code_without_a_page_is_listed
+expect: FAILED tests/test_pages.py::test_code_without_a_page_is_listed
+--- old
+    return _GENERATED.search(head) is not None
+--- new
+    return False
+--- end
+
+=== a test needs no page
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_code_without_a_page_is_listed
+expect: FAILED tests/test_pages.py::test_code_without_a_page_is_listed
+--- old
+        if extension not in CODE_EXTENSIONS or _NOT_WRITTEN.search(leaf):
+            return False
+        return not self.is_test(name)
+--- new
+        if extension not in CODE_EXTENSIONS or _NOT_WRITTEN.search(leaf):
+            return False
+        return True
+--- end
+
+=== one star stays in its folder
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_one_star_stays_in_a_folder_and_two_do_not
+expect: FAILED tests/test_pages.py::test_one_star_stays_in_a_folder_and_two_do_not
+--- old
+"*": r"[^/]*"
+--- new
+"*": r".*"
+--- end
+
+=== a bracket is no pattern
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_bracket_in_a_name_is_only_a_bracket
+expect: FAILED tests/test_pages.py::test_a_bracket_in_a_name_is_only_a_bracket
+--- old
+special.get(part, re.escape(part))
+--- new
+special.get(part, part)
+--- end
+
+=== the closest page comes first
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_the_closest_page_comes_first
+expect: FAILED tests/test_pages.py::test_the_closest_page_comes_first
+--- old
+return sorted(found, key=lambda each: each.closeness, reverse=True)
+--- new
+return found
+--- end
+
+=== a page about the folder does not answer for the file
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_the_closest_page_has_to_change
+expect: FAILED tests/test_pages.py::test_the_closest_page_has_to_change
+--- old
+        return [each for each in found if each.closeness == found[0].closeness]
+--- new
+        return found
+--- end
+
+=== code without a page is found
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_code_without_a_page_is_listed
+expect: FAILED tests/test_pages.py::test_code_without_a_page_is_listed
+--- old
+            if not self.describing(name)
+--- new
+            if False
+--- end
+
+=== pages-exclude leaves code out
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_code_without_a_page_is_listed
+expect: FAILED tests/test_pages.py::test_code_without_a_page_is_listed
+--- old
+            and not _excluded(name, self.settings.pages_exclude)
+        )
+--- new
+        )
+--- end
+
+=== code that changed without its page is found
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_code_that_changed_without_its_page_is_reported
+expect: FAILED tests/test_pages.py::test_code_that_changed_without_its_page_is_reported
+--- old
+            if not any(each.doc in rewritten for each in pages):
+--- new
+            if False:
+--- end
+
+=== code that changed with its page is not reported
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_code_that_changed_without_its_page_is_reported
+expect: FAILED tests/test_pages.py::test_code_that_changed_without_its_page_is_reported
+--- old
+            if not any(each.doc in rewritten for each in pages):
+--- new
+            if True:
+--- end
+
+=== a marker is not a page's own words
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_changing_only_what_a_page_says_it_describes_is_no_change_to_the_page
+expect: FAILED tests/test_pages.py::test_changing_only_what_a_page_says_it_describes_is_no_change_to_the_page
+--- old
+    text = _MARKER.sub("", (data or b"").decode("utf-8", "replace"))
+--- new
+    text = (data or b"").decode("utf-8", "replace")
+--- end
+
+=== a described file that went is reported once
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_described_file_that_went_is_reported_once_as_missing
+expect: FAILED tests/test_pages.py::test_a_described_file_that_went_is_reported_once_as_missing
+--- old
+                pages = [each for each in pages if each.kind != "file"]
+--- new
+--- end
+
+=== a generated file that went needs no page
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_file_added_to_or_taken_from_a_folder_changes_what_its_page_describes
+expect: FAILED tests/test_pages.py::test_a_file_added_to_or_taken_from_a_folder_changes_what_its_page_describes
+--- old
+                if pages and self._was_generated(base, name):
+--- new
+                if False:
+--- end
+
+=== a reason has three words
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_reason_is_a_line_of_its_own_of_three_words_or_more
+expect: FAILED tests/test_pages.py::test_a_reason_is_a_line_of_its_own_of_three_words_or_more
+--- old
+        if len(why.split()) >= EXCUSE_WORDS:
+--- new
+        if why:
+--- end
+
+=== a reason is a line of its own
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_reason_is_a_line_of_its_own_of_three_words_or_more
+expect: FAILED tests/test_pages.py::test_a_reason_is_a_line_of_its_own_of_three_words_or_more
+--- old
+r"^docs:[ \t]*none
+--- new
+r"docs:[ \t]*none
+--- end
+
+=== a reason covers no change that is not committed
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_reason_covers_only_its_own_commit
+expect: FAILED tests/test_pages.py::test_a_reason_covers_only_its_own_commit
+--- old
+            if not by or name in uncommitted or any(commit.why is None for commit in by):
+--- new
+            if not by or any(commit.why is None for commit in by):
+--- end
+
+=== a reason covers no other commit
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_reason_covers_only_its_own_commit
+expect: FAILED tests/test_pages.py::test_a_reason_covers_only_its_own_commit
+--- old
+            if not by or name in uncommitted or any(commit.why is None for commit in by):
+--- new
+            if not by or name in uncommitted:
+--- end
+
+=== only what is staged counts as changed
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_only_what_is_staged_is_compared
+expect: FAILED tests/test_pages.py::test_only_what_is_staged_is_compared
+--- old
+            changed = _changed(self.root, "--cached")
+--- new
+            changed = _changed(self.root, "HEAD")
+--- end
+
+=== a page changed but not staged does not count
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_only_what_is_staged_is_compared
+expect: FAILED tests/test_pages.py::test_only_what_is_staged_is_compared
+--- old
+        rewritten = self._rewritten(changed, base, staged=since is None)
+--- new
+        rewritten = self._rewritten(_changed(self.root, "HEAD"), base, staged=False)
+--- end
+
+=== a merge is not compared
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_merge_is_not_compared_as_its_commits_were
+expect: FAILED tests/test_pages.py::test_a_merge_is_not_compared_as_its_commits_were
+--- old
+"MERGE_HEAD") is not None:
+--- new
+"MERGE_HEAD") == "":
+--- end
+
+=== a git that fails stops the comparison
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_git_that_fails_stops_the_comparison
+expect: FAILED tests/test_pages.py::test_a_git_that_fails_stops_the_comparison
+--- old
+    if done.returncode != 0:
+        why = done.stderr
+--- new
+    if False:
+        why = done.stderr
+--- end
+
+=== a marker does not make an old page new
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_saying_what_an_old_page_describes_does_not_make_it_new
+expect: FAILED tests/test_pages.py::test_saying_what_an_old_page_describes_does_not_make_it_new
+--- old
+                if before is None or oldest or _words(before) != _words(after):
+--- new
+                if True:
+--- end
+
+=== a commit with a reason leaves no page behind
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_commit_that_gave_a_reason_or_changed_another_page_is_not_counted
+expect: FAILED tests/test_pages.py::test_a_commit_that_gave_a_reason_or_changed_another_page_is_not_counted
+--- old
+                if commit.why is None:
+--- new
+                if True:
+--- end
+
+=== a page that went along answers for the others
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_commit_that_gave_a_reason_or_changed_another_page_is_not_counted
+expect: FAILED tests/test_pages.py::test_a_commit_that_gave_a_reason_or_changed_another_page_is_not_counted
+--- old
+                    commits = commits & behind.get(other, {}).get(name, set())
+--- new
+                    pass
+--- end
+
+=== settings in two files stop the check
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_settings_in_both_files_stop_the_check
+expect: FAILED tests/test_pages.py::test_settings_in_both_files_stop_the_check
+--- old
+    if own is not None and shared is not None:
+--- new
+    if False:
+--- end
+
+=== the setting asks for a page as the option does
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_the_check_reports_code_without_a_page_when_asked
+expect: FAILED tests/test_pages.py::test_the_check_reports_code_without_a_page_when_asked
+--- old
+if args.pages or settings.get("pages", False) else None
+--- new
+if args.pages else None
+--- end
+
+=== a message without --staged stops the check
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_the_options_that_do_not_go_together_stop_the_check
+expect: FAILED tests/test_pages.py::test_the_options_that_do_not_go_together_stop_the_check
+--- old
+    if args.message is not None and not args.staged:
+--- new
+    if False:
+--- end
+
+=== a page that did not change fails the check
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_only_what_is_staged_is_compared
+expect: FAILED tests/test_pages.py::test_only_what_is_staged_is_compared
+--- old
+        *(change.findings if change else ()),
+--- new
+--- end

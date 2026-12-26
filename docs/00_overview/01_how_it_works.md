@@ -1,5 +1,7 @@
 # How it works
 
+<!-- atlasx: describes src/atlasx/check.py src/atlasx/names.py -->
+
 `atlasx check` reads the Markdown files of a repository, finds every reference to a file in them,
 and reports each one that points at a file that is not there. It changes nothing, and runs no code
 from the repository.
@@ -212,6 +214,11 @@ four open-source projects every name atlasx reported was in an upgrade or migrat
 them costs a little: a guide whose advice a later change makes wrong, such as "import it from
 `pkg.v1`" after `pkg/v1` is deleted, is not reported, and nor is a live doc that only shares such a
 name, such as a guide to a framework's own `migrations`. Its paths are still checked either way.
+
+## Pages and the code they describe
+
+A page can say which code it describes, and `atlasx check` then reports code that changed without it.
+[Pages and code](../01_guide/04_pages_and_code.md) says how.
 
 ## The result
 
