@@ -19,16 +19,17 @@ from atlasx._version import __version__
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 
 INSTRUCTIONS = (
-    "Ask these tools about the repository's Python code and Markdown docs before you change, "
-    "delete or add code: whether a name already exists, what depends on it, which docs "
-    "mention it and which tests cover it. Every answer is about the files as they are now."
+    "Ask these tools about the repository's Python, JavaScript and TypeScript code and its "
+    "Markdown docs before you change, delete or add code: whether a name already exists, what "
+    "depends on it, which docs mention it and which tests cover it. Every answer is about the "
+    "files as they are now."
 )
 
 _NAME = {
     "type": "string",
     "description": (
-        "A function, class, method or setting, such as Tree.exists; a module, such as "
-        "pkg.core; or a file's path from the root of the repository"
+        "A function, class, type, method or setting, such as Tree.exists; a module, such as "
+        "pkg.core or shop/cart; or a file's path from the root of the repository"
     ),
 }
 
@@ -37,9 +38,9 @@ TOOLS = [
         "name": "does_this_exist",
         "question": "find",
         "description": (
-            "Where is a function, class, method, setting or module defined? Use it before you "
-            "write something new, so as not to write a second copy, and to find a name's file "
-            "and line. Offers close names when nothing matches."
+            "Where is a function, class, type, method, setting or module defined? Use it before "
+            "you write something new, so as not to write a second copy, and to find a name's "
+            "file and line. Offers close names when nothing matches."
         ),
     },
     {

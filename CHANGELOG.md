@@ -4,6 +4,17 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+- JavaScript and TypeScript, beside Python, in the atlas and in `atlasx check --since`: functions,
+  classes with their methods, exported constants, interfaces, types and enums, in `.js`, `.mjs`,
+  `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` files. The atlas follows their imports, also
+  through `index` files, `paths` in `tsconfig.json` and the packages of a workspace, and counts the
+  tests that import a file or a name. With `--since`, a name from these files is reported only when
+  its word is nowhere in the repository any more, except in Markdown files and comments.
+- With `--since`, a name that went from Python code and that JavaScript or TypeScript code defines
+  now is not reported.
+- With `--since`, your own git settings for `git grep`, such as `grep.lineNumber`, no longer change
+  what is reported.
+
 ## 2026.12.9 (2026-12-21)
 
 - The atlas, a map of your Python code and Markdown docs: `atlasx find`, `dependents`, `docs`,

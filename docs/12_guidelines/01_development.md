@@ -54,9 +54,24 @@ CI before it reaches the wiki.
   line where you can.
 - **Comments say why.** The code says what.
 
+## Adding a language
+
+How names are compared, how the index is kept and how a question is answered is the same for every
+language. What differs is in one module for each: `src/atlasx/python.py` and
+`src/atlasx/javascript.py`.
+
+1. Write a module that offers what `Reader` in `src/atlasx/reader.py` lists, with the standard
+   library only.
+2. Name it in `READERS`, in `src/atlasx/languages.py`.
+3. Where it cannot be sure, let it say nothing, or that the file cannot be read. With `--since`, a
+   reader that cannot see every way a name is made sets `CAUTIOUS`: a name then counts as gone only
+   when its word is nowhere in the repository any more.
+4. Add its tests, and a mutation for each guard. Then try it on real repositories, and compare what
+   it reads with a real parser of the language if you have one.
+
 ## Adding a kind of reference
 
-Everything atlasx reads is in `src/atlasx/check.py`:
+The references to files are all read in `src/atlasx/check.py`:
 
 1. Find the references in `check_file`, which reads a file line by line after code blocks and the
    ignore marker are skipped.

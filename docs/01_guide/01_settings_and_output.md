@@ -7,7 +7,7 @@
 | `--root PATH` | The repository to check. Default: the current folder. |
 | `--exclude GLOB` | Skip the Markdown files that match, at the top of the repository or in any folder. Give it more than once for more. |
 | `--links-only` | Check links only, not paths written as code. |
-| `--since REV` | Also report the functions, classes and settings that the Python code defined at `REV` and no longer defines, where a doc still names them in code: see [names](../00_overview/01_how_it_works.md#names-with---since). Needs a git repository. |
+| `--since REV` | Also report the functions, classes and settings that the Python, JavaScript or TypeScript code defined at `REV` and no longer defines, where a doc still names them in code: see [names](../00_overview/01_how_it_works.md#names-with---since). Needs a git repository. |
 | `--names-exclude GLOB` | With `--since`, check no names in the Markdown files that match; their paths are still checked. Give it more than once for more. |
 | `--json` | Print the findings as JSON. |
 | `--format FORMAT` | `text`, the default, or `github`: see [the formats](#the-formats). Not with `--json`. |

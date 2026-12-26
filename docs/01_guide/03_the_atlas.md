@@ -1,7 +1,8 @@
 # The atlas
 
-A draft. The atlas is a map of your repository's Python code and Markdown docs, for you and for
-your coding agent. It answers five questions before you change, delete or add code:
+A draft. The atlas is a map of your repository's Python, JavaScript and TypeScript code and its
+Markdown docs, for you and for your coding agent. It answers five questions before you change,
+delete or add code:
 
 | Command | Answers |
 |---|---|
@@ -11,8 +12,9 @@ your coding agent. It answers five questions before you change, delete or add co
 | `atlasx tests NAME` | Which test files cover it, and how many tests each holds? |
 | `atlasx duplicates [NAME]` | Which functions and classes are defined in more than one file? |
 
-`NAME` can be a function, class, method or setting, such as `Ledger.balance` or `balance`; a
-module, such as `ledger.report`; or a file's path, whole or its end, such as `ledger/export.py`.
+`NAME` can be a function, class, type, method or setting, such as `Ledger.balance` or `balance`; a
+module, such as `ledger.report` in Python or `shop/cart` in JavaScript; or a file's path, whole
+or its end, such as `ledger/export.py`.
 Every command takes `--root`, the repository (default: the current folder), and `--json`.
 
 The atlas is a map, not a check: it never fails a build. `atlasx check` is unchanged.
@@ -70,6 +72,8 @@ The same files always give the same index, byte for byte, on any computer.
 
 ## How it reads the code
 
+### Python
+
 - **Definitions**: functions, classes, methods, class fields and names set at the top of a module,
   inside `if`, `try` and `with` blocks too, each with its line. Names such as `__init__` are left
   out, and so is what runs only under `if __name__ == "__main__":`.
@@ -84,6 +88,37 @@ The same files always give the same index, byte for byte, on any computer.
   not starting with `_`. For a method, the file must also use the method's name.
 - **Tests**: files under a `test` or `tests` folder, and files named `test_*.py`, `*_test.py` or
   `conftest.py`. The count is of functions and methods whose name starts with `test`.
+
+### JavaScript and TypeScript
+
+- **Files**: those ending in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx`, read
+  with a scanner that is part of atlasx. Left out are `node_modules` and `dist` folders, minified
+  files, and files whose first comment says that a tool generated them. A `build` folder is read
+  when git tracks it, as some hold the scripts of a build and not what it makes.
+- **Definitions**: functions, declared or given to a name; classes with their methods and fields;
+  constants the file exports; and interfaces, types, enums and namespaces with their members. A
+  script wrapped whole in a function called at once is read inside it.
+- **Imports**: `import`, `export ... from`, `require`, and `import()` of a path in plain text. A
+  module's name is its file's path without its ending, such as `shop/cart`, and for an `index`
+  file its folder's. A path that starts with a dot is read from the importing file's folder, and
+  finds a file whose ending is left out, a folder's `index` file, or the `.ts` file that a `.js`
+  name stands for. Any other path is a package, unless `paths` or `baseUrl` in the nearest
+  `tsconfig.json` or `jsconfig.json` leads to a file. A package may be a folder of the same
+  repository: when a `package.json` above the importing file says so, as `workspace:*` and
+  `file:../money` do; when both are in the workspace that `workspaces` in a `package.json` lists,
+  and the version asked for does not start with another number; or when the file is the package's
+  own, and it has `exports`. What it gives is found by its `exports`, `main` and the like. When two
+  folders fit, it is left out, and so is one named as a module of Node's own. A path to a built file
+  reaches its source, where `outDir` in a `tsconfig.json` says which folder is built to, or where
+  the package has a file of that name in its folder or in `src`.
+- **Dependents of a name**: a file that imports it, under any name, or that uses it through its
+  module (`cart.total`), also when another file exports it in turn, as an `index` file often does.
+- **Tests**: files under a `__tests__`, `test` or `tests` folder, and files whose name ends with
+  `.test`, `.spec`, `-test` or `_test` before its ending. The count is of calls such as
+  `test("...")` and `it("...")`.
+
+### In every language
+
 - **Docs**: the paths in links and in code, and the dotted names in code, such as `Ledger.balance`
   or `` `summary()` ``. A method is mentioned only with its class; a class is mentioned by what
   belongs to it too. A file is mentioned by its path, or by its file name alone when no other file
@@ -91,17 +126,26 @@ The same files always give the same index, byte for byte, on any computer.
   notes, migration and upgrade guides, logs and archives are records of the past: they are listed
   apart, as docs you are not meant to edit.
 - **Duplicates**: functions and classes at the top of a module, in files that are not tests. One
-  name defined twice in the same file, such as overloads, counts once.
+  name defined twice in the same file, such as overloads, counts once. Each language is compared
+  with itself, and a `.d.ts` file, which only declares what other code defines, does not count.
 
 ## What it cannot see
 
-- Code outside Python, and text outside Markdown.
-- An import made at run time, with `importlib` or `__import__`, and a name reached through
-  `getattr` with a name that is not written in the code.
+- Code in other languages, and text outside Markdown.
+- The code in a page or a component file, such as `.html`, `.vue`, `.svelte` or `.astro`: what is
+  used only there has no dependents here.
+- An import made at run time, with `importlib` or `__import__`, or with `import()` of a path worked
+  out by the code, and a name reached through `getattr` with a name that is not written in the
+  code.
+- In JavaScript and TypeScript, a function that is a key of an object, such as `api.refund`,
+  unless the object is what `module.exports` is set to; and a type taken from another file in a
+  comment, as `@typedef {import('./cart').Cart} Cart` does.
+- In JavaScript and TypeScript, an import of a package of a workspace that only
+  `pnpm-workspace.yaml` lists, unless a `package.json` says `workspace:`.
 - What depends on something through other code: ask again about each dependent.
 - A test that reaches code through a fixture or a helper, rather than by importing it.
 - A name in a doc's plain prose, or in a fenced code block.
-- A file that cannot be read as Python: each answer names such files.
+- A file that cannot be read, such as one that does not parse: each answer names such files.
 
 ## Settings
 

@@ -13,6 +13,7 @@ from pathlib import Path
 from atlasx import atlas, colour, mcp, questions
 from atlasx._version import __version__
 from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, Finding, check
+from atlasx.languages import READERS, language_of, spoken
 from atlasx.names import NameFinding, RevisionError, check_names
 
 
@@ -148,8 +149,9 @@ def main(argv: list[str] | None = None) -> int:
         "--since",
         metavar="REV",
         help=(
-            "also report the functions, classes and settings that the Python code defined at REV "
-            "and no longer defines, where a doc still names them in code"
+            "also report the functions, classes and settings that the Python, JavaScript or "
+            "TypeScript code defined at REV and no longer defines, where a doc still names them "
+            "in code"
         ),
     )
     checking.add_argument(
@@ -172,12 +174,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     indexing = commands.add_parser(
         "index",
-        help="write the atlas: what the Python code defines, imports and uses, and what docs cite",
+        help="write the atlas: what the code defines, imports and uses, and what docs cite",
         description=(
-            "Write the atlas of a repository to one file: what each Python file defines, imports "
-            "and uses, and the paths and names each Markdown file cites. Only files that changed "
-            "since it was last written are read again. Every question brings it up to date "
-            "first, so you need to run this only to see what it holds or to check it."
+            "Write the atlas of a repository to one file: what each Python, JavaScript and "
+            "TypeScript file defines, imports and uses, and the paths and names each Markdown "
+            "file cites. Only files that changed since it was last written are read again. Every "
+            "question brings it up to date first, so you need to run this only to see what it "
+            "holds or to check it."
         ),
     )
     _add_atlas_options(indexing)
@@ -231,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     config = root / "pyproject.toml"
     try:
         exclude, links_only, names_exclude = _settings(config)
+        index = _read_settings(config).get("index", atlas.DEFAULT_INDEX)
     except (OSError, ValueError) as error:
         print(f"atlasx: {config}: {error}", file=sys.stderr)
         return 2
@@ -239,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.since is not None:
         try:
             names = check_names(
-                root, args.since, excludes, names_exclude + tuple(args.names_exclude)
+                root, args.since, excludes, names_exclude + tuple(args.names_exclude), index
             )
         except RevisionError as error:
             print(f"atlasx: {error}", file=sys.stderr)
@@ -270,9 +274,9 @@ _EVERY_QUESTION = (
 )
 _QUESTIONS = {
     "find": (
-        "does a name exist in the Python code, and where",
-        "List where a function, class, method, setting or module is defined. Exits with 1 when "
-        "it is defined nowhere." + _EVERY_QUESTION,
+        "does a name exist in the code, and where",
+        "List where a function, class, type, method, setting or module is defined. Exits with 1 "
+        "when it is defined nowhere." + _EVERY_QUESTION,
     ),
     "dependents": (
         "which files import a module, or import and use a name",
@@ -374,13 +378,8 @@ def _index(args: argparse.Namespace) -> int:
         print(f"atlasx: cannot write the index: {error}", file=sys.stderr)
         return 2
     seconds = time.perf_counter() - started
-    index = done.index
-    unreadable = sorted(name for name, entry in index["python"].items() if "error" in entry)
-    python, docs = len(index["python"]), len(index["docs"])
-    counts = (
-        f"{python} Python file{'' if python == 1 else 's'} and "
-        f"{docs} Markdown file{'' if docs == 1 else 's'}"
-    )
+    code = {name: entry for reader in READERS for name, entry in done.index[reader.SECTION].items()}
+    counts = _counts(code, len(done.index["docs"]))
     changes = f"{len(done.read)} read, {done.kept} unchanged, {len(done.dropped)} gone"
     if args.check:
         if done.changed:
@@ -394,6 +393,20 @@ def _index(args: argparse.Namespace) -> int:
         return 0
     said = f"Wrote {settings.index}" if done.written else f"{settings.index} was up to date"
     print(f"{said}: {counts} ({changes}) in {seconds:.2f}s")
-    for name in unreadable:
-        print(f"  not read as Python: {name}: {index['python'][name]['error']}")
+    for name, entry in sorted(code.items()):
+        if "error" in entry:
+            print(f"  not read as {language_of(name) or 'JSON'}: {name}: {entry['error']}")
+        elif "left out" in entry:
+            print(f"  left out: {name}: {entry['left out']}")
     return 0
+
+
+def _counts(code: dict[str, dict], docs: int) -> str:
+    """How many files there are of each language, and of docs: Python is named even with none."""
+    languages = [language for reader in READERS for language in reader.LANGUAGES]
+    held = [language_of(name) for name in code]
+    there = [name for name in languages if name in held] or ["Python"]
+    files = [(held.count(name), name) for name in there] + [(docs, "Markdown")]
+    return spoken(
+        [f"{count} {name} file{'' if count == 1 else 's'}" for count, name in files], "and"
+    )

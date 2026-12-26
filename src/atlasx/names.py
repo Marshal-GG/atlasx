@@ -1,4 +1,4 @@
-"""Find the names a doc still cites in code that the Python code no longer defines.
+"""Find the names a doc still cites in code that the code no longer defines.
 
 A check of what a doc names now cannot work: docs hold many words in code that were
 never code, such as package names, settings of other tools and classes from
@@ -9,11 +9,9 @@ a doc still cites.  git holds the earlier revision, so nothing needs to be store
 
 from __future__ import annotations
 
-import ast
 import posixpath
 import re
 import subprocess
-import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,10 +23,9 @@ from atlasx.check import (
     _excluded,
     markdown_files,
 )
+from atlasx.languages import READERS, reader_of
+from atlasx.reader import Reader
 
-_PYTHON = (".py", ".pyi")
-# `type Alias = ...`, from Python 3.12; an empty tuple matches nothing on 3.11.
-_TYPE_ALIAS = getattr(ast, "TypeAlias", ())
 # A dotted name such as `check`, `atlasx.check.Tree` or `Tree.exists`.
 _DOTTED = re.compile(r"(?!\d)\w+(?:\.(?!\d)\w+)*")
 
@@ -40,6 +37,13 @@ PAST_DOC_NAMES = frozenset(
     {"changelog", "changes", "history", "news", "releases", "releasenotes", "whatsnew"}
 )
 PAST_DOC_PARTS = ("migrat", "upgrad")
+
+# What follows the last dot of a file's name, as a doc may write it without its folder.
+_FILE_ENDINGS = frozenset(
+    {ending.removeprefix(".") for reader in READERS for ending in reader.ENDINGS}
+    | {"astro", "css", "html", "json", "less", "map", "md", "mdx", "scss", "svelte", "vue", "wasm"}
+    | {"c", "cc", "cpp", "cs", "dart", "go", "h", "java", "kt", "php", "rb", "rs", "sql", "swift"}
+)
 
 
 def about_the_past(doc: str) -> bool:
@@ -63,7 +67,7 @@ class RevisionError(Exception):
 
 @dataclass(frozen=True)
 class NameFinding:
-    """A doc that names, in code, a Python name the code no longer defines."""
+    """A doc that names, in code, something the code no longer defines."""
 
     doc: str
     """The Markdown file, relative to the root, with forward slashes."""
@@ -74,30 +78,37 @@ class NameFinding:
     kind: str
     """Always ``name``."""
     was_in: str
-    """The Python file that defined it at the earlier revision, relative to the root."""
+    """The file that defined it at the earlier revision, relative to the root."""
 
 
 @dataclass(frozen=True)
 class _Gone:
-    """A name that a Python file defined at the base and no longer defines."""
+    """A name that a file defined at the base and no longer defines."""
 
     qualname: tuple[str, ...]
     """``("check",)`` for a function, ``("Tree", "exists")`` for a method."""
     is_class: bool
     file: str
     modules: frozenset[str]
-    """The dotted names its module can be imported by, such as ``atlasx.check`` and ``check``."""
+    """What can come before the name, such as ``atlasx.check`` and ``check``."""
+    reader: Reader
+    """The language it was defined in."""
 
 
 def check_names(
-    root: Path, since: str, excludes: tuple[str, ...], names_excludes: tuple[str, ...] = ()
+    root: Path,
+    since: str,
+    excludes: tuple[str, ...],
+    names_excludes: tuple[str, ...] = (),
+    index: str = "",
 ) -> list[NameFinding]:
-    """The places in [root]'s docs that name, in code, what its Python code no longer defines.
+    """The places in [root]'s docs that name, in code, what its code no longer defines.
 
     The code is compared between the point where [since] and ``HEAD`` meet and the
     files on the disk now.  The docs read are those [excludes] leave, less the
-    records of the past and those [names_excludes] matches.  Raises RevisionError
-    when that comparison cannot be made.
+    records of the past and those [names_excludes] matches.  [index] is where the
+    atlas is kept, which holds every name the docs cite and says nothing of the
+    code.  Raises RevisionError when that comparison cannot be made.
     """
     root = root.resolve()
     base = _base(root, since)
@@ -126,12 +137,22 @@ def check_names(
     if not cited:
         return []
 
-    still = _defined_anywhere(root, {entry.qualname[-1] for *_, entry in cited})
+    still = {
+        reader.SECTION: _still_there(
+            root,
+            {entry.qualname[-1] for *_, entry in cited if entry.reader is reader},
+            reader,
+            index,
+            base,
+        )
+        for reader in READERS
+    }
     findings: list[NameFinding] = []
     seen: set[tuple[str, int, str]] = set()
     for doc, number, name, entry in cited:
         # Defined anywhere now, under any module or class: it moved rather than went.
-        if entry.qualname[-1] in still or (doc, number, name) in seen:
+        there = entry.qualname[-1] in still[entry.reader.SECTION]
+        if there or (doc, number, name) in seen:
             continue
         seen.add((doc, number, name))
         findings.append(NameFinding(doc, number, name, "name", entry.file))
@@ -158,38 +179,39 @@ def _base(root: Path, since: str) -> str:
 
 
 def _gone_names(root: Path, base: str) -> list[_Gone]:
-    """The names the Python files changed since [base] defined then and no longer define."""
+    """The names the code files changed since [base] defined then and no longer define."""
     # Added files held no names at the base, and a commit can add thousands of them.
     listed = _git(
         root, "diff", "--name-only", "--no-renames", "--diff-filter=a", "--relative", "-z", base
     )
-    paths = sorted(name for name in (listed or "").split("\0") if name.endswith(_PYTHON))
-    if not paths:
+    changed = sorted((listed or "").split("\0"))
+    files = [(name, reader) for reader in READERS for name in changed if reader_of(name) is reader]
+    if not files:
         return []
     prefix = (_git(root, "rev-parse", "--show-prefix") or "").strip()
-    sources = _blobs(root, [f"{base}:{prefix}{path}" for path in paths])
+    sources = _blobs(root, [f"{base}:{prefix}{path}" for path, _ in files])
     gone: list[_Gone] = []
-    for path, before_source in zip(paths, sources, strict=True):
+    for (path, reader), before_source in zip(files, sources, strict=True):
         if before_source is None:
             continue
-        before = _definitions(before_source)
+        before = reader.definitions(path, before_source)
         if before is None:
             continue
         now: set[tuple[str, ...]] = set()
         current = root / path
         if current.is_file():
             try:
-                bound = _bindings(current.read_bytes())
+                bound = reader.bindings(path, current.read_bytes())
             except OSError:
                 continue
             if bound is None:
                 # Not readable now, or able to define any name at run time: no telling.
                 continue
             now = bound
-        modules = _module_names(path)
+        modules = reader.prefixes(path)
         for qualname, is_class in sorted(before.items()):
             if qualname not in now:
-                gone.append(_Gone(qualname, is_class, path, modules))
+                gone.append(_Gone(qualname, is_class, path, modules, reader))
     return gone
 
 
@@ -228,140 +250,112 @@ def _blobs(root: Path, objects: list[str]) -> list[bytes | None]:
     return blobs
 
 
-def _definitions(source: bytes) -> dict[tuple[str, ...], bool] | None:
-    """The functions, classes, methods and module-level settings [source] defines.
-
-    Each is keyed by its qualified name, with whether it is a class.  Names such
-    as ``__init__`` are left out: docs use them for Python itself.  So is a name
-    the module also imports, such as ``brotli = None`` after a failed
-    ``import brotli``: it names a package, not code of the repository.  None when
-    the source cannot be read as Python.
-    """
-    tree = _parse(source)
-    if tree is None:
-        return None
-    found: dict[tuple[str, ...], bool] = {}
-
-    def visit_class(node: ast.ClassDef, outer: tuple[str, ...]) -> None:
-        name = (*outer, node.name)
-        found[name] = True
-        for child in node.body:
-            if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) and not _dunder(
-                child.name
-            ):
-                found[(*name, child.name)] = False
-            elif isinstance(child, ast.ClassDef):
-                visit_class(child, name)
-
-    imported: set[str] = set()
-    for node in _module_level(tree.body):
-        if isinstance(node, ast.ClassDef):
-            visit_class(node, ())
-            continue
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            imported.update(_top_names(node, imports=True))
-            continue
-        for name in _top_names(node, imports=False):
-            if not _dunder(name):
-                found[(name,)] = False
-    for name in imported:
-        found.pop((name,), None)
-    return found
-
-
-def _bindings(source: bytes) -> set[tuple[str, ...]] | None:
-    """Every qualified name [source] defines or imports, for telling what is still there.
-
-    None when it cannot be read, or defines a module ``__getattr__`` or star-imports,
-    either of which can supply any name.
-    """
-    tree = _parse(source)
-    if tree is None:
-        return None
-    bound: set[tuple[str, ...]] = set()
-
-    def visit_class(node: ast.ClassDef, outer: tuple[str, ...]) -> None:
-        name = (*outer, node.name)
-        bound.add(name)
-        for child in node.body:
-            if isinstance(child, ast.ClassDef):
-                visit_class(child, name)
-            else:
-                bound.update((*name, inner) for inner in _top_names(child, imports=True))
-
-    for node in _module_level(tree.body):
-        if isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names):
-            return None
-        if isinstance(node, ast.ClassDef):
-            visit_class(node, ())
-            continue
-        names = _top_names(node, imports=True)
-        if "__getattr__" in names:
-            return None
-        bound.update((name,) for name in names)
-    return bound
-
-
-_GREP = ("grep", "-z", "-l", "-w", "-F", "--untracked")
 # From the top of the repository, whatever folder is checked: a name can move anywhere.
-_EVERY_PYTHON_FILE = (":(top,glob)**/*.py", ":(top,glob)**/*.pyi")
+_ANYWHERE = (
+    ":(top)",
+    ":(top,exclude,glob,icase)**/*.md",
+    ":(top,exclude,glob,icase)**/*.markdown",
+)
 
 
-def _defined_anywhere(root: Path, names: set[str]) -> set[str]:
-    """Those of [names] that some Python file in the repository defines or imports now.
+# A person's own settings can put a line's number or a colour before each word that git finds, or
+# have it search submodules, which it refuses to do together with files not yet added.
+_PLAIN_GREP = (
+    *("-c", "grep.lineNumber=false", "-c", "grep.column=false", "-c", "grep.fullName=false"),
+    *("-c", "color.grep=never", "-c", "submodule.recurse=false"),
+)
 
-    A file that cannot be read as Python counts as defining every name it holds:
-    atlasx never reports a name that may still be there.
+
+def _files_of(*readers: Reader, magic: str = "top,glob") -> list[str]:
+    """What tells git the files of [readers]' languages."""
+    return [f":({magic})**/*{ending}" for reader in readers for ending in reader.ENDINGS]
+
+
+def _still_there(root: Path, names: set[str], reader: Reader, index: str, base: str) -> set[str]:
+    """Those of [names], which went from code in [reader]'s language, that may still be there.
+
+    A name is there when some file of that language defines or imports it now, a file of
+    another language defines it, or a module or package has it for a name.  A file that
+    cannot be read counts as defining every name it holds.  When the reader is CAUTIOUS,
+    so does any other file of the repository but its docs, and every name may be there when a
+    file gives on all of a package that none did at [base].  atlasx never reports a name that
+    may still be there.
     """
     if not names:
         return set()
-    # A module or package of that name, such as `pkg.utils` for `pkg/utils.py`, is still there.
-    files = _git(
-        root,
-        "ls-files",
-        "-z",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-        "--",
-        *_EVERY_PYTHON_FILE,
-    )
+    own = _files_of(reader)
+    listing = ("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--")
+    files = _git(root, *listing, *(_ANYWHERE if reader.CAUTIOUS else own))
     if files is None:
         return set(names)
-    modules = {
-        part.rsplit(".", 1)[0] for path in files.split("\0") if path for part in path.split("/")
-    }
-    found = names & modules
-    names = names - found
-    if not names:
-        return found
-    patterns = [arg for name in sorted(names) for arg in ("-e", name)]
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(root), *_GREP, *patterns, "--", *_EVERY_PYTHON_FILE],
-            capture_output=True,
-            check=False,
-        )
-    except OSError:
-        return found | names
-    if done.returncode == 1:
-        # git searched every Python file and none holds any of the words.
-        return found
-    if done.returncode != 0:
-        return found | names
-    still: set[str] = set(found)
-    for path in (name for name in done.stdout.decode("utf-8", "replace").split("\0") if name):
+    still: set[str] = set()
+    for path in files.split("\0"):
+        # A module or package of that name, such as `pkg.utils` for `pkg/utils.py`, is still there.
+        held = names & {part.rsplit(".", 1)[0] for part in path.split("/")}
+        # git goes on listing a file that was deleted and not yet committed.
+        if held and (not reader.CAUTIOUS or (root / path).exists()):
+            still |= held
+    code = _files_of(*READERS)
+    if reader.CAUTIOUS:
+        others = [*_ANYWHERE, *_files_of(reader, magic="top,exclude,glob")]
+        others += [f":(exclude,literal){index}"] if index else []
+        written = _grep(root, names - still, ("-h", "-o", "-I"), others)
+        if written is None:
+            return set(names)
+        still |= names & set(written.splitlines())
+        code = own
+    holding = _grep(root, names - still, ("-z", "-l"), code)
+    if holding is None:
+        return set(names)
+    for path in (name for name in holding.split("\0") if name):
         try:
             source = (root / path).read_bytes()
         except OSError:
-            return found | names
-        bound = _bindings(source)
+            return set(names)
+        other = reader_of(path)
+        bound = (reader.bindings if other is reader else other.definitions)(path, source)
         if bound is None:
             text = source.decode("utf-8", "replace")
             still.update(name for name in names if re.search(rf"\b{re.escape(name)}\b", text))
             continue
         still.update(qualname[-1] for qualname in bound if qualname[-1] in names)
+    if reader.CAUTIOUS and names - still and _moved_to_a_package(root, base, reader):
+        return set(names)
     return still
+
+
+def _moved_to_a_package(root: Path, base: str, reader: Reader) -> bool:
+    """Whether a file gives on all of a package now, as ``export * from "@shop/money"`` does,
+    that no file gave on at [base]: what went from the code may be in that package."""
+    files = _files_of(reader)
+    # A star and the module it is taken from are nearly always on one line; so is a package that
+    # is the whole of what a file gives.
+    lines = r"(\*|module\.exports[[:space:]]*=).*(from|require)"
+    now = _git(root, *_PLAIN_GREP, "grep", "-h", "-E", "--untracked", "-e", lines, "--", *files)
+    if not now:
+        return False
+    before = _git(root, *_PLAIN_GREP, "grep", "-h", "-E", "-e", lines, base, "--", *files)
+    return bool(reader.given_on(now) - reader.given_on(before or ""))
+
+
+def _grep(root: Path, names: set[str], options: tuple[str, ...], files: list[str]) -> str | None:
+    """What ``git grep`` prints of the words [names] in [files], or None when it fails.
+
+    Files not yet added to git are searched too.
+    """
+    if not names:
+        return ""
+    # One pattern of them all: given one each, git takes minutes over a large repository.
+    any_of_them = f"({'|'.join(sorted(names))})"
+    command = ["grep", "-w", "-E", "--untracked", *options, "-e", any_of_them, "--", *files]
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(root), *_PLAIN_GREP, *command], capture_output=True, check=False
+        )
+    except OSError:
+        return None
+    # A status of 1 says that git searched every file and none holds any of the words.
+    return done.stdout.decode("utf-8", "replace") if done.returncode in (0, 1) else None
 
 
 def _match(parts: list[str], by_last: dict[str, list[_Gone]], classes: list[_Gone]) -> _Gone | None:
@@ -378,6 +372,9 @@ def _match(parts: list[str], by_last: dict[str, list[_Gone]], classes: list[_Gon
         if tuple(parts[-size:]) == entry.qualname and _in_module(parts[:-size], entry):
             return entry
     for entry in classes:
+        if entry.reader.CAUTIOUS and parts[-1] in _FILE_ENDINGS:
+            # A file called after what it defines, such as `Button.tsx`, and no member of it.
+            continue
         size = len(entry.qualname)
         for start in range(len(parts) - size):
             if tuple(parts[start : start + size]) == entry.qualname and _in_module(
@@ -425,102 +422,6 @@ def _code_spans(path: Path):
             continue
         for match in _CODE.finditer(line):
             yield number, match.group(1)
-
-
-def _module_names(path: str) -> frozenset[str]:
-    """The dotted names that can come before a name defined in the module at [path].
-
-    Each tail of its path, since where the import path starts depends on the
-    project's layout: ``src/atlasx/check.py`` gives ``src.atlasx.check``,
-    ``atlasx.check`` and ``check``.  And each tail of the package it is in, such as
-    ``atlasx``, which may export the name for the module: ``httpx.Client`` is
-    written for a class in ``httpx/_client.py``.  A package further out is not
-    one: ``pydantic.Field`` does not name a ``Field`` of ``pydantic/v1/fields.py``.
-    """
-    parts = path.rsplit(".", 1)[0].split("/")
-    if parts[-1] == "__init__":
-        parts = parts[:-1]
-    tails = {".".join(parts[start:]) for start in range(len(parts))}
-    package = parts[:-1]
-    tails.update(".".join(package[start:]) for start in range(len(package)))
-    return frozenset(tails)
-
-
-def _module_level(body: list[ast.stmt]):
-    """The statements of a module, with those inside ``if``, ``try`` and ``with`` blocks.
-
-    What runs only as a script, under ``if __name__ == "__main__":``, defines nothing
-    a doc could import.
-    """
-    for node in body:
-        if isinstance(node, ast.If) and _is_main_guard(node.test):
-            continue
-        yield node
-        if isinstance(node, ast.If):
-            yield from _module_level(node.body)
-            yield from _module_level(node.orelse)
-        elif isinstance(node, ast.Try | ast.TryStar):
-            yield from _module_level(node.body)
-            for handler in node.handlers:
-                yield from _module_level(handler.body)
-            yield from _module_level(node.orelse)
-            yield from _module_level(node.finalbody)
-        elif isinstance(node, ast.With | ast.AsyncWith):
-            yield from _module_level(node.body)
-
-
-def _top_names(node: ast.stmt, imports: bool) -> list[str]:
-    """The names a statement at the top of a module or class binds."""
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-        return [node.name]
-    if isinstance(node, ast.Assign):
-        return [name for target in node.targets for name in _assigned(target)]
-    if isinstance(node, ast.AnnAssign):
-        return _assigned(node.target)
-    if isinstance(node, _TYPE_ALIAS) and isinstance(node.name, ast.Name):
-        return [node.name.id]
-    if imports and isinstance(node, ast.Import):
-        return [alias.asname or alias.name.split(".")[0] for alias in node.names]
-    if imports and isinstance(node, ast.ImportFrom):
-        return [alias.asname or alias.name for alias in node.names]
-    return []
-
-
-def _assigned(target: ast.expr) -> list[str]:
-    """The plain names an assignment's target binds: ``a`` and ``b`` of ``a, b = ...``."""
-    if isinstance(target, ast.Name):
-        return [target.id]
-    if isinstance(target, ast.Tuple | ast.List):
-        return [name for element in target.elts for name in _assigned(element)]
-    if isinstance(target, ast.Starred):
-        return _assigned(target.value)
-    return []
-
-
-def _is_main_guard(test: ast.expr) -> bool:
-    return (
-        isinstance(test, ast.Compare)
-        and isinstance(test.left, ast.Name)
-        and test.left.id == "__name__"
-        and len(test.comparators) == 1
-        and isinstance(test.comparators[0], ast.Constant)
-        and test.comparators[0].value == "__main__"
-    )
-
-
-def _dunder(name: str) -> bool:
-    return name.startswith("__") and name.endswith("__")
-
-
-def _parse(source: bytes) -> ast.Module | None:
-    """[source] read as Python, or None when it cannot be."""
-    with warnings.catch_warnings():
-        # Old code warns of escapes Python no longer likes; the names are still readable.
-        warnings.simplefilter("ignore")
-        try:
-            return ast.parse(source)
-        except (SyntaxError, ValueError, RecursionError, MemoryError):
-            return None
 
 
 def _git(root: Path, *args: str) -> str | None:

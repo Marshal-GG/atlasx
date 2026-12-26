@@ -1,4 +1,4 @@
-"""The atlas: one file holding what each Python file defines, imports and uses, and what each
+"""The atlas: one file holding what each file of code defines, imports and uses, and what each
 Markdown file cites.
 
 Each entry comes from its file's own bytes and nothing else, with the file's SHA-1, so the index
@@ -9,7 +9,6 @@ is asked (``atlasx.questions``), so a change of settings can never leave the ind
 
 from __future__ import annotations
 
-import ast
 import hashlib
 import json
 import os
@@ -30,10 +29,14 @@ from atlasx.check import (
     _link_path,
     markdown_files,
 )
-from atlasx.names import _dunder, _module_level, _name_in, _parse, _top_names
+from atlasx.languages import READERS
+from atlasx.names import _name_in
 
-FORMAT = 1
+FORMAT = 3
 """The version of the index's layout.  An index of another version is read again from scratch."""
+
+SECTIONS = (*(reader.SECTION for reader in READERS), "docs")
+"""The parts of the index that hold one entry for each file."""
 
 DEFAULT_INDEX = ".atlasx/index.json"
 
@@ -44,6 +47,11 @@ ABOUT = (
 
 COVERS = {
     "python": "*.py files: definitions, imports (also inside functions) and the names used, by ast",
+    "javascript": (
+        "*.js, *.mjs, *.cjs, *.jsx, *.ts, *.mts, *.cts and *.tsx files: definitions, exports, "
+        "imports and the names used, by a scanner; and where tsconfig.json and package.json say "
+        "imports lead"
+    ),
     "markdown": "*.md and *.markdown files: paths and names cited in links and code spans",
     "not read": "other languages, stub files (*.pyi), notebooks, and text outside Markdown",
 }
@@ -53,11 +61,16 @@ _LINK_END = re.compile(r"\]\(\s*(<[^>\n]+>|[^)\s]+)")
 _REFERENCE_DEF = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(<[^>\n]+>|\S+)")
 # A file name written as code, such as `check.py`, with no folder.
 _FILE_NAME = re.compile(r"^[\w.@+-]+\.[A-Za-z][\w]*$")
-# The extensions a dotted span ends with when it is a file name rather than a Python name.
+# The extensions a dotted span ends with when it is a file name rather than a name in the code.
 _FILE_EXTENSIONS = frozenset(
     {"py", "pyi", "md", "markdown", "rst", "txt", "toml", "json", "yml", "yaml", "cfg", "ini"}
-    | {"sh", "js", "ts", "html", "css", "lock"}
+    | {"sh", "html", "css", "lock"}
+    | {ending.removeprefix(".") for reader in READERS for ending in reader.ENDINGS}
 )
+
+
+# Half of a character, written as an escape, which no text can hold: "\ud800".
+_HALF = re.compile(rb"\\u(?:0000)?d[89a-f]", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -69,7 +82,7 @@ class Settings:
     records: tuple[str, ...] = ()
     """More docs to count as records of the past, besides changelogs, logs and archives."""
     tests: tuple[str, ...] = ()
-    """More Python files to count as tests, besides the usual names and folders."""
+    """More files of code to count as tests, besides the usual names and folders."""
     python_roots: tuple[str, ...] = ()
     """Folders that Python imports start from, when ``__init__.py`` files do not say."""
     index: str = DEFAULT_INDEX
@@ -100,7 +113,8 @@ def index_path(root: Path, settings: Settings) -> Path:
 
 
 def empty() -> dict:
-    return {"about": ABOUT, "atlasx_index": FORMAT, "covers": COVERS, "docs": {}, "python": {}}
+    sections = {section: {} for section in SECTIONS}
+    return {"about": ABOUT, "atlasx_index": FORMAT, "covers": COVERS, **sections}
 
 
 def load(path: Path) -> dict:
@@ -112,8 +126,7 @@ def load(path: Path) -> dict:
     if (
         not isinstance(index, dict)
         or index.get("atlasx_index") != FORMAT
-        or not isinstance(index.get("python"), dict)
-        or not isinstance(index.get("docs"), dict)
+        or not all(isinstance(index.get(section), dict) for section in SECTIONS)
     ):
         return empty()
     return index
@@ -133,7 +146,7 @@ def render(index: dict) -> str:
     for number, key in enumerate(keys):
         end = "," if number < len(keys) - 1 else ""
         value = index[key]
-        if key in ("python", "docs") and isinstance(value, dict) and value:
+        if key in SECTIONS and isinstance(value, dict) and value:
             lines.append(f"{compact(key)}: {{")
             names = sorted(value)
             for place, name in enumerate(names):
@@ -155,17 +168,20 @@ def refresh(root: Path, settings: Settings, write: bool = True) -> Refresh:
     path = index_path(root, settings)
     old = load(path)
     tree = Tree(root)
-    python_files = _python_files(root, tree)
+    files = _files(root, tree)
     docs = markdown_files(root, settings.exclude, tree)
 
     done = Refresh(empty())
-    for section, files, reader in (
-        ("python", python_files, _python_entry),
+    for section, names, read in (
+        *(
+            (reader.SECTION, [name for name in files if reader.indexed(name)], reader.entry)
+            for reader in READERS
+        ),
         ("docs", docs, _doc_entry),
     ):
         before = old[section]
         after: dict[str, dict] = {}
-        for name in files:
+        for name in names:
             try:
                 data = (root / name).read_bytes()
             except OSError:
@@ -177,7 +193,8 @@ def refresh(root: Path, settings: Settings, write: bool = True) -> Refresh:
                 after[name] = entry
                 done.kept += 1
                 continue
-            after[name] = {"sha1": digest, **reader(name, data)}
+            entry = read(name, data)
+            after[name] = {"sha1": digest, **(_writable(entry) if _HALF.search(data) else entry)}
             done.read.append(name)
         done.dropped += sorted(set(before) - set(after))
         done.index[section] = dict(sorted(after.items()))
@@ -186,6 +203,29 @@ def refresh(root: Path, settings: Settings, write: bool = True) -> Refresh:
         save(path, done.index, root / DEFAULT_INDEX == path)
         done.written = True
     return done
+
+
+def _writable(entry: dict) -> dict:
+    """[entry] without the names that hold half of a character, which the index cannot."""
+
+    def is_text(value: object) -> bool:
+        try:
+            json.dumps(value, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return True
+
+    if is_text(entry):
+        return entry
+    held = {}
+    for key, value in entry.items():
+        if isinstance(value, list):
+            value = [item for item in value if is_text(item)]
+        elif isinstance(value, dict):
+            value = {name: item for name, item in value.items() if is_text([name, item])}
+        if is_text(value):
+            held[key] = value
+    return held
 
 
 def save(path: Path, index: dict, own_folder: bool) -> None:
@@ -203,197 +243,15 @@ def save(path: Path, index: dict, own_folder: bool) -> None:
     os.replace(temporary, path)
 
 
-def _python_files(root: Path, tree: Tree) -> list[str]:
-    """The Python files under [root], relative to it: those git tracks or would add, if in git."""
+def _files(root: Path, tree: Tree) -> list[str]:
+    """The files under [root], relative to it: those git tracks or would add, if in git."""
     if tree.in_git:
-        return sorted(name for name in tree.files if name.endswith(".py"))
+        return sorted(tree.files)
     found: list[str] = []
     for folder, dirs, files in os.walk(root):
         dirs[:] = [name for name in dirs if not name.startswith(".") and name not in _SKIPPED_DIRS]
         found += [Path(folder, name).relative_to(root).as_posix() for name in files]
-    return sorted(name for name in found if name.endswith(".py"))
-
-
-# Python files
-
-
-def _python_entry(name: str, data: bytes) -> dict:
-    """What the Python file [name], whose bytes are [data], defines, imports and uses."""
-    tree = _parse(data)
-    if tree is None:
-        return {"error": _why_unreadable(data)}
-    entry = {
-        "defines": definitions(tree),
-        "imports": imports(tree),
-        "uses": uses(tree),
-    }
-    listed = exports(tree)
-    if listed is not None:
-        entry["all"] = listed
-    return entry
-
-
-def _why_unreadable(data: bytes) -> str:
-    try:
-        ast.parse(data)
-    except SyntaxError as error:
-        return f"line {error.lineno}: {error.msg}"
-    except Exception as error:
-        return type(error).__name__
-    return "cannot be read"  # pragma: no cover - _parse failed, so ast.parse fails too
-
-
-def definitions(tree: ast.Module) -> list[list]:
-    """``[qualified name, kind, line]`` for each function, class, method and setting.
-
-    Kinds are ``function``, ``class``, ``method``, ``setting`` (a name bound at the top of
-    the module) and ``field`` (a name bound in a class's body).  Names such as ``__init__``
-    are left out, and so is what runs only as a script, under ``if __name__ == "__main__":``.
-    """
-    found: list[list] = []
-
-    def visit_class(node: ast.ClassDef, outer: str) -> None:
-        name = f"{outer}{node.name}"
-        found.append([name, "class", node.lineno])
-        for child in node.body:
-            if isinstance(child, ast.ClassDef):
-                visit_class(child, name + ".")
-            elif isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
-                if not _dunder(child.name):
-                    found.append([f"{name}.{child.name}", "method", child.lineno])
-            else:
-                for bound in _top_names(child, imports=False):
-                    if not _dunder(bound):
-                        found.append([f"{name}.{bound}", "field", child.lineno])
-
-    for node in _module_level(tree.body):
-        if isinstance(node, ast.ClassDef):
-            visit_class(node, "")
-        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            if not _dunder(node.name):
-                found.append([node.name, "function", node.lineno])
-        else:
-            for bound in _top_names(node, imports=False):
-                if not _dunder(bound):
-                    found.append([bound, "setting", node.lineno])
-    return sorted(found, key=lambda item: (item[2], item[0]))
-
-
-def imports(tree: ast.Module) -> list[list]:
-    """``[module, level, names, line, bound]`` for every import, inside functions too.
-
-    [names] holds ``[name, bound]`` for each name a ``from`` import takes, [bound] being the
-    name the importing code calls it by; for a plain ``import``, the module's own [bound] is
-    the last item instead.  ``import a.b`` gives ``["a.b", 0, [], line, "a.b"]``, as the
-    code reaches it as ``a.b``; ``import a.b as c`` gives ``["a.b", 0, [], line, "c"]``; and
-    ``from ..a import b as c`` gives ``["a", 2, [["b", "c"]], line, None]``.
-    """
-    found: list[list] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            found += [
-                [alias.name, 0, [], node.lineno, alias.asname or alias.name] for alias in node.names
-            ]
-        elif isinstance(node, ast.ImportFrom):
-            names = [[alias.name, alias.asname or alias.name] for alias in node.names]
-            found.append([node.module or "", node.level, names, node.lineno, None])
-    return sorted(found, key=lambda item: (item[3], item[0], item[1]))
-
-
-def exports(tree: ast.Module) -> list[str] | None:
-    """The names ``__all__`` lists at the top of the module, or None when it lists none.
-
-    They are what ``from module import *`` takes.  None also when ``__all__`` is not a plain
-    list of names, so that nothing is left out on a guess.
-    """
-    listed: list[str] | None = None
-    for node in _module_level(tree.body):
-        if isinstance(node, ast.Assign | ast.AnnAssign):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            if not any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
-                continue
-            listed = _listed(node.value)
-            if listed is None:
-                return None
-        elif (
-            isinstance(node, ast.AugAssign)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == "__all__"
-        ):
-            more = _listed(node.value)
-            if listed is None or more is None:
-                return None
-            listed += more
-    return sorted(set(listed)) if listed is not None else None
-
-
-def _listed(value: ast.expr | None) -> list[str] | None:
-    if not isinstance(value, ast.List | ast.Tuple):
-        return None
-    names = [
-        element.value
-        for element in value.elts
-        if isinstance(element, ast.Constant) and isinstance(element.value, str)
-    ]
-    return names if len(names) == len(value.elts) else None
-
-
-_BY_NAME = frozenset({"getattr", "hasattr", "setattr", "delattr"})
-
-
-def uses(tree: ast.Module) -> list[str]:
-    """Every name the code reads: names, attributes, dotted names, and names given as text.
-
-    ``core.Tree.exists()`` gives ``core``, ``Tree``, ``exists``, ``core.Tree`` and
-    ``core.Tree.exists``: the dotted names tell which module a name was reached through.
-    Text counts only where it stands for a name: the name in ``getattr(x, "name")`` and its
-    kin, and each name listed in ``__all__``.  Other text, such as test data, is not code.
-    """
-    found: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Store):
-            found.add(node.id)
-        elif isinstance(node, ast.Attribute):
-            found.add(node.attr)
-            dotted = _dotted(node)
-            if dotted is not None:
-                found.add(dotted)
-        elif (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id in _BY_NAME
-            and len(node.args) > 1
-        ):
-            found.update(_text_names([node.args[1]]))
-        elif isinstance(node, ast.Assign | ast.AugAssign | ast.AnnAssign):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            if any(isinstance(target, ast.Name) and target.id == "__all__" for target in targets):
-                value = node.value
-                if isinstance(value, ast.List | ast.Tuple):
-                    found.update(_text_names(value.elts))
     return sorted(found)
-
-
-def _dotted(node: ast.expr) -> str | None:
-    """``a.b.c`` for an attribute reached from a plain name, or None."""
-    parts: list[str] = []
-    while isinstance(node, ast.Attribute):
-        parts.append(node.attr)
-        node = node.value
-    if not isinstance(node, ast.Name):
-        return None
-    parts.append(node.id)
-    return ".".join(reversed(parts))
-
-
-def _text_names(nodes: list[ast.expr]) -> set[str]:
-    return {
-        node.value
-        for node in nodes
-        if isinstance(node, ast.Constant)
-        and isinstance(node.value, str)
-        and node.value.isidentifier()
-    }
 
 
 # Markdown files

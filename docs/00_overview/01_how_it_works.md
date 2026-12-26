@@ -73,9 +73,10 @@ Each of these could look like a missing file without being one, so atlasx does n
 
 ## Names, with --since
 
-`atlasx check --since <rev>` also reports the functions, classes and settings that your Python code
+`atlasx check --since <rev>` also reports the functions, classes and settings that your code
 defined at `<rev>` and no longer defines, wherever a doc still names them in code, such as
-`` `refund()` ``. Without `--since`, atlasx checks paths only, as above.
+`` `refund()` ``. It reads Python, and [JavaScript and TypeScript](#javascript-and-typescript).
+Without `--since`, atlasx checks paths only, as above.
 
 A check of every name a doc mentions could not tell a stale name from a word that was never code:
 docs name packages, settings of other tools and classes from libraries all the time. A change can
@@ -84,17 +85,18 @@ be told apart, so atlasx compares two versions of the code:
 1. **The base** is the commit where `<rev>` and `HEAD` meet, as `git diff <rev>...` reads it. On a
    branch, `--since main` then counts only what the branch changed, not what was added to `main`
    after it.
-2. **The Python files changed since the base** (`.py` and `.pyi`) are read at the base and as they
-   are on the disk now, changes not yet committed included, with Python's own parser. A file added
+2. **The code files changed since the base** are read at the base and as they are on the disk now,
+   changes not yet committed included: `.py` and `.pyi` files with Python's own parser. A file added
    since the base is not read at the base, as it held nothing then.
-3. **A name went** when the base defined it and the file no longer does. The names counted are
-   functions, classes and settings at the top of a module, including those under `if` and `try`,
-   and the methods of a class, as `Class.method`. Names such as `__init__` are not counted, nor is
-   what runs only under `if __name__ == "__main__":`, nor a name the module also imports, such as
-   `brotli = None` after a failed `import brotli`.
+3. **A name went** when the base defined it and the file no longer does. The names counted in
+   Python are functions, classes and settings at the top of a module, including those under `if`
+   and `try`, and the methods of a class, as `Class.method`. Names such as `__init__` are not
+   counted, nor is what runs only under `if __name__ == "__main__":`, nor a name the module also
+   imports, such as `brotli = None` after a failed `import brotli`.
 4. **A name that moved is not reported.** A name still defined or imported anywhere in the
    repository's Python code now, under any module or class, or the name of a module or package
-   there, counts as present. So does a name in a Python file that this Python cannot read.
+   there, counts as present. So does a name that code in another language defines, and a name in a
+   file that cannot be read.
 5. **Each code span in the live docs is matched** against the names that went: the docs atlasx
    already checks, less the records of the past (below) and those `names-exclude` names, outside
    code blocks and lines with the ignore marker.
@@ -114,6 +116,35 @@ match either: `` `pydantic.Field` `` does not name a `Field` in `pydantic/v1/fie
 
 A file that changed but cannot be read as Python now, or that can supply any name at run time
 (a `from module import *`, or a module `__getattr__`), is left alone.
+
+### JavaScript and TypeScript
+
+Files ending in `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` are read with a
+scanner that is part of atlasx, as Python comes with a parser for neither language. It tells code
+from text, comments, patterns and JSX, and reads the declarations at the top of each file. The
+names counted are:
+
+- functions, declared or given to a name, such as `const refund = (order) => order.total`;
+- classes, with their methods;
+- constants the file exports, with `export` or through `module.exports`;
+- in TypeScript, interfaces, types, enums and namespaces.
+
+A script wrapped whole in a function called at once, `(function () { ... })()`, is read inside it.
+
+A scanner cannot see every way in which a name is made, so **a name from these files is reported
+only when its word is nowhere in the repository any more**, except in Markdown files and in the
+comments of JavaScript and TypeScript. A comment that defines something, as `@typedef` does, still
+keeps the names in it. A key of an object, a function inside another, the text that names an event,
+a file called that, or the same word in a file of any other language keeps it. So a common word
+such as `open` is seldom reported, and a name such as `refundOrder` is, as soon as nothing uses it.
+
+A doc's `Ledger.tsx` is a file, and is not taken for a member of the class `Ledger`.
+
+These files never count, as nobody wrote them there: those in a `node_modules` or `dist` folder,
+minified ones, and those whose first comment says that a tool generated them. A file that changed
+is left alone when its quotes or brackets do not come out even now, or when it exports all of a
+package, as `export * from 'package'` does. When some file exports all of a package that none did
+at the base, no name that went is reported, as any of them may be in that package now.
 
 ### Records of the past
 
