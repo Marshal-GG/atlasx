@@ -14,6 +14,20 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   now is not reported.
 - With `--since`, your own git settings for `git grep`, such as `grep.lineNumber`, no longer change
   what is reported.
+- With `--since`, lists of breaking changes, notes in `.changeset`, and changelogs and release notes
+  with more in their file name, such as `release-notes-js.md`, count as docs about the past.
+- Docs that become a website: a link to a page by its address, such as `/guide/setup`, `setup` or
+  `setup.html` for `setup.md`, or to a file in `public` or `static`, is not reported when the page or
+  file is there. Links in a README, in a doc at the top of the repository and in `.github` are read
+  as GitHub reads them, as before.
+- Paths written as code that name no file on purpose are not reported: a command such as
+  `./configure`, a part that stands for a name of your own, such as `foo` or `YYYY`, git's own files
+  in `.git`, and what a changelog or release notes name.
+- A path written as code is also looked for from the folders between the doc's own and the top of
+  the repository, as a project inside the repository writes its paths.
+- Code blocks are skipped however far they are indented, and one in a list ends where the list does.
+- Markdown that tests read, such as that in `testdata`, is not checked, except a README.
+- After more than 20 findings, `atlasx check` lists the files that hold the most.
 
 ## 2026.12.9 (2026-12-21)
 

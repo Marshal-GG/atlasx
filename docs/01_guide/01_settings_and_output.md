@@ -60,6 +60,23 @@ docs/guide.md:12: refund is no longer defined (it was in shop/app.py)
 1 reference to a missing file and 1 reference to a removed name in 2 of 3 Markdown files
 ```
 
+After more than 20 findings in more than one file, the files that hold the most come last, with a
+way to leave them out. A first run often finds most of its reports in a file or two, such as one
+that a build writes:
+
+```text
+64 references to missing files in 8 of 210 Markdown files
+
+The files with the most:
+  48  docs/built/options.md
+   6  docs/guide.md
+   4  CONTRIBUTING.md
+   2  docs/install.md
+   1  docs/faq.md
+   3  in 3 other files
+To leave a file out of the check: --exclude FILE, or exclude in pyproject.toml
+```
+
 In a terminal, the missing paths are drawn in colour; anywhere else the output is plain. Set
 `NO_COLOR` or `FORCE_COLOR=0` to keep it plain, or `FORCE_COLOR` to ask for colour anywhere.
 `TERM=dumb` keeps it plain too, unless `FORCE_COLOR` is set.

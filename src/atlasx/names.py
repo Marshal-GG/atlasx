@@ -17,10 +17,12 @@ from pathlib import Path
 
 from atlasx.check import (
     _CODE,
-    _FENCE_CLOSE,
-    _FENCE_OPEN,
     IGNORE_MARKER,
     _excluded,
+    _fenced,
+    _plain,
+    _records_changes,
+    is_test_data,
     markdown_files,
 )
 from atlasx.languages import READERS, reader_of
@@ -34,7 +36,8 @@ _DOTTED = re.compile(r"(?!\d)\w+(?:\.(?!\d)\w+)*")
 # migration or upgrade guide.  Its paths are still checked; its names are not.  Each word is
 # matched against a file or folder name with its extension, case, "-", "_" and spaces left out.
 PAST_DOC_NAMES = frozenset(
-    {"changelog", "changes", "history", "news", "releases", "releasenotes", "whatsnew"}
+    {"breakingchanges", "changelog", "changes", "history", "news", "releases", "releasenotes"}
+    | {"whatsnew"}
 )
 PAST_DOC_PARTS = ("migrat", "upgrad")
 
@@ -52,10 +55,12 @@ def about_the_past(doc: str) -> bool:
     ``CHANGES.md``, ``docs/release-notes/2.0.md``, ``docs/migration.md`` and
     ``docs/upgrade-guides.md`` are; ``docs/guide.md`` is not.
     """
+    if _records_changes(doc):
+        return True
     parts = doc.split("/")
     parts[-1] = posixpath.splitext(parts[-1])[0]
     for part in parts:
-        word = re.sub(r"[-_ .]", "", part).casefold()
+        word = _plain(part)
         if word in PAST_DOC_NAMES or any(piece in word for piece in PAST_DOC_PARTS):
             return True
     return False
@@ -123,7 +128,7 @@ def check_names(
 
     cited: list[tuple[str, int, str, _Gone]] = []
     for doc in markdown_files(root, excludes):
-        if about_the_past(doc):
+        if about_the_past(doc) or is_test_data(doc):
             continue
         if _excluded(doc, names_excludes):
             continue
@@ -406,19 +411,10 @@ def _code_spans(path: Path):
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         return
-    fence = ""
-    for number, line in enumerate(text.splitlines(), 1):
-        fence_like = line.lstrip(" ")[:3] in ("```", "~~~")
-        if fence:
-            closing = _FENCE_CLOSE.match(line) if fence_like else None
-            if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence):
-                fence = ""
-            continue
-        opening = _FENCE_OPEN.match(line) if fence_like else None
-        if opening:
-            fence = opening.group(1)
-            continue
-        if IGNORE_MARKER in line or "`" not in line:
+    lines = text.splitlines()
+    fenced = _fenced(lines)
+    for number, line in enumerate(lines, 1):
+        if number in fenced or IGNORE_MARKER in line or "`" not in line:
             continue
         for match in _CODE.finditer(line):
             yield number, match.group(1)

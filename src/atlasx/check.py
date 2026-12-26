@@ -7,6 +7,7 @@ import os
 import posixpath
 import re
 import subprocess
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -25,19 +26,36 @@ DEFAULT_EXCLUDES = (
     "logs/*",
 )
 
+# Markdown that a test reads or compares with, whose links lead nowhere on purpose; a README there
+# is for people, and is read.
+TEST_DATA = ("__fixtures__/*", "testdata/*", "test/fixtures/*", "tests/fixtures/*")
+
 # A line holding this text is not checked.
 IGNORE_MARKER = "atlasx: ignore"
 
 _SKIPPED_DIRS = {"node_modules", "venv", "dist", "build", "__pycache__", "site-packages"}
-_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-_FENCE_CLOSE = re.compile(r"^ {0,3}(`{3,}|~{3,})\s*$")
-_LINK = re.compile(r"!?\[[^\]\n]*\]\(\s*(<[^>\n]+>|[^)\s]+)(?:\s+[\"'(][^)\n]*)?\)")
+_FENCE_OPEN = re.compile(r"^ *(`{3,}|~{3,})")
+_FENCE_CLOSE = re.compile(r"^ *(`{3,}|~{3,})\s*$")
+_LINK = re.compile(r"!?\[(?P<text>[^\]\n]*)\]\(\s*(?P<to><[^>\n]+>|[^)\s]+)(?:\s+[\"'(][^)\n]*)?\)")
+_DEFINED = re.compile(r"^ {0,3}\[(?!\^)([^\]\n]+)\]:")
 # A footnote, such as "[^1]: Some text", is not a link definition.
 _REFERENCE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(<[^>\n]+>|\S+)")
 _HEADING = re.compile(r"^ {0,3}#")
 _CODE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _PATH = re.compile(r"^(?:\./)?[\w.@+-]+(?:/[\w.@+-]+)+/?$")
+# A part of a path that stands for a name of the reader's own, such as "foo", "xxx.py", "X.Y.Z" or
+# "PROVIDER_NAME".  A word is one only by itself, and capitals only without an ending: foo-client is
+# a folder, and MIME_TYPE.md a file.
+_STANDS_FOR = re.compile(
+    r"(?:^|/)(?:(?:foo|foobar|baz|xxx)(?:\.\w+)*|[A-Z_]+_(?:NAME|TYPE))(?=/|$)"
+    r"|X{2,}(?![A-Za-z])|N{3,}(?![A-Za-z])|Y{4}(?![A-Za-z])|(?<![A-Za-z])X\.Y(?![A-Za-z])"
+)
+_FOLDERS_OF_CHANGES = frozenset({"changelogs", "releasenotes"})
+_PAGES = (".md", ".mdx", ".markdown")
+"""What the file of a page ends with, which its address on a website leaves out."""
+_SITES = (".vitepress", ".vuepress", *(f"docusaurus.config.{end}" for end in ("js", "mjs", "ts")))
+"""What is beside the docs of such a website, or above them."""
 _LOCATION = re.compile(r"(?::\d+(?::\d+)?|#L\d+(?:-L?\d+)?)$")
 
 
@@ -61,13 +79,18 @@ def check(
     """The references to missing files in [root]'s Markdown files, and how many files were read."""
     root = root.resolve()
     tree = Tree(root)
-    docs = markdown_files(root, tuple(excludes), tree)
+    docs = [doc for doc in markdown_files(root, tuple(excludes), tree) if not is_test_data(doc)]
     tops = {entry.name for entry in root.iterdir() if entry.is_dir()}
     findings: list[Finding] = []
     for doc in docs:
         findings.extend(check_file(root, doc, tops, links_only, tree))
     ignored = _git_ignored(root, sorted({finding.target for finding in findings}))
     return [finding for finding in findings if finding.target not in ignored], len(docs)
+
+
+def is_test_data(doc: str) -> bool:
+    """Whether [doc] is Markdown for a test to read, and not for a person."""
+    return _excluded(doc, TEST_DATA) and not _is_a_readme(posixpath.basename(doc))
 
 
 class Tree:
@@ -108,6 +131,12 @@ class Tree:
             return True
         if relative.casefold() in self.casefolded_paths:
             return False
+        return (self.root / relative).exists()
+
+    def listed(self, relative: str) -> bool:
+        """Whether [relative] is a file or folder that git lists, or on the disk outside git."""
+        if self.in_git:
+            return relative in self.files or relative in self.folders
         return (self.root / relative).exists()
 
 
@@ -161,7 +190,11 @@ def check_file(
     folder = posixpath.dirname(doc)
     findings: list[Finding] = []
     seen: set[tuple[int, str]] = set()
-    fence = ""
+    lines = text.splitlines()
+    fenced = _fenced(lines)
+    records_changes = _records_changes(doc)
+    found = (_DEFINED.match(line) for number, line in enumerate(lines, 1) if number not in fenced)
+    labels = {match.group(1).casefold() for match in found if match}
     # Link text that opened on an earlier line of this paragraph and has not closed yet.
     opened = ""
 
@@ -170,16 +203,8 @@ def check_file(
             seen.add((number, target))
             findings.append(Finding(doc, number, target, kind))
 
-    for number, line in enumerate(text.splitlines(), 1):
-        fence_like = line.lstrip(" ")[:3] in ("```", "~~~")
-        if fence:
-            closing = _FENCE_CLOSE.match(line) if fence_like else None
-            if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence):
-                fence = ""
-            continue
-        opening = _FENCE_OPEN.match(line) if fence_like else None
-        if opening:
-            fence = opening.group(1)
+    for number, line in enumerate(lines, 1):
+        if number in fenced:
             opened = ""
             continue
         if not line.strip() or _HEADING.match(line):
@@ -197,7 +222,7 @@ def check_file(
         if "](" in line or "]:" in line or "<" in line:
             # Link syntax written as code, such as `[x](docs/x.md)`, is an example, not a link.
             prose = _CODE.sub(lambda match: " " * len(match.group(0)), line)
-            targets = [match.group(1) for match in _LINK.finditer(prose)]
+            targets = [match["to"] for match in _links(prose, labels)]
             reference = _REFERENCE.match(prose)
             if reference:
                 targets.append(reference.group(1))
@@ -205,9 +230,7 @@ def check_file(
                 # A link whose text began on an earlier line ends on this one.
                 joined = earlier + " " + prose
                 targets += [
-                    match.group(1)
-                    for match in _LINK.finditer(joined)
-                    if match.start() < len(earlier)
+                    match["to"] for match in _links(joined, labels) if match.start() < len(earlier)
                 ]
         if "<" in line:
             parser = _HtmlLinks()
@@ -218,26 +241,161 @@ def check_file(
             if link is None:
                 continue
             resolved = _resolve(root, root if link.startswith("/") else base, link.lstrip("/"))
-            if resolved is not None and not tree.exists(resolved):
-                add(number, resolved, "link")
-        if links_only:
+            if resolved is None or tree.exists(resolved) or _a_page(tree, doc, link):
+                continue
+            add(number, resolved, "link")
+        # A record of what changed names files that went on purpose, though its links should work.
+        if links_only or records_changes:
             continue
         for match in _CODE.finditer(line):
             path = _code_path(match.group(1), tops)
-            if path is None:
+            if path is None or _names_a_repository(line, match):
                 continue
             if path.startswith(("./", "../")):
                 # The doc's folder is already in the resolved path. Don't try it twice.
                 resolved = _resolve(root, base, path)
-                if resolved is not None and not _present(tree, "", resolved):
+                if resolved is None or _present(tree, "", resolved):
+                    continue
+                if not _an_example(path):
                     add(number, resolved, "code")
             elif not _present(tree, folder, path):
                 add(number, path, "code")
     return findings
 
 
+def _links(line: str, labels: set[str]) -> Iterator[re.Match]:
+    """The links in [line], of a doc that defines the [labels].
+
+    In ``[Pino][pino](a library)`` the brackets in the middle are the name of a link, when it is
+    defined, and what follows is prose.
+    """
+    for match in _LINK.finditer(line):
+        by_name = line[match.start() - 1 : match.start()] == "]"
+        if not (by_name and match["text"].casefold() in labels):
+            yield match
+
+
+def _fenced(lines: list[str]) -> set[int]:
+    """The numbers of the [lines] of code blocks, those that open and close them included.
+
+    A fence is read however far it is indented, as one in a list or in a site's note is.  As on
+    GitHub, what closes it may be three spaces deeper than what it is in, and at most three when
+    that is nothing, so an example in a block does not end the block; and a block in a list also
+    ends where the list does, at a line that is not indented so far.
+    """
+    inside: set[int] = set()
+    fence, indent = "", 0
+    for number, line in enumerate(lines, 1):
+        depth = len(line) - len(line.lstrip(" "))
+        if fence and indent > 3 and line.strip() and depth < indent - 3 and line[0] != "\t":
+            fence = ""
+        fence_like = line[depth : depth + 3] in ("```", "~~~")
+        if fence:
+            inside.add(number)
+            closing = _FENCE_CLOSE.match(line) if fence_like else None
+            deepest = 3 if indent <= 3 else indent + 3
+            if closing and closing.group(1).startswith(fence) and depth <= deepest:
+                fence = ""
+        elif fence_like:
+            inside.add(number)
+            fence, indent = _FENCE_OPEN.match(line).group(1), depth
+    return inside
+
+
+def _records_changes(doc: str) -> bool:
+    """Whether [doc] is a changelog or release notes, or in a folder of them.
+
+    A folder counts by its whole name: ``changelog-tool`` holds the docs of a tool.
+    """
+    *folders, name = doc.split("/")
+    if ".changeset" in folders or not _FOLDERS_OF_CHANGES.isdisjoint(map(_plain, folders)):
+        return True
+    return _plain(name).startswith(("changelog", "releasenote"))
+
+
+def _plain(name: str) -> str:
+    """[name] as a person reads it: ``Release Notes`` and ``release-notes`` are the same."""
+    return re.sub(r"[-_ .]", "", name).casefold()
+
+
+def _a_page(tree: Tree, doc: str, link: str) -> bool:
+    """Whether [link], which reaches no file of its own, is the address of a page or a file that
+    is there on the website made from the docs.
+
+    A website leaves out a page's ending, or writes ``.html`` for it, and then leaves out a folder
+    called ``src``; reads what starts with ``/`` from the folder it is made from, or its ``public``
+    or ``static``; and may show ``guide.md`` as the folder ``guide/``.  A link that names a file by
+    its ending is one, as it is on GitHub, unless it starts with ``/`` and a website is made here.
+    A README, and any doc at the top of the repository or in ``.github``, is read on GitHub, which
+    does none of that.
+    """
+    folder, name = posixpath.split(doc)
+    if folder in ("", ".github") or _is_a_readme(name):
+        return False
+    of_site = link.startswith("@site/")
+    link = link.removeprefix("@site") if of_site else link
+    page, ending = posixpath.splitext(link.strip("/") if link[0] == "/" else link.rstrip("/"))
+    built = ending in (".html", ".htm")
+    is_file = not built and re.match(r"\.[A-Za-z]", ending) is not None
+    if link[0] == "/":
+        starts = []
+        for up in _above(folder):
+            if not is_file or of_site or _is_of_a_site(tree, up):
+                starts.append(up)
+            starts += [posixpath.join(up, "public"), posixpath.join(up, "static")]
+    elif is_file:
+        return False
+    elif built:
+        starts = [folder, *([posixpath.dirname(folder)] if folder.endswith("/src") else [])]
+    else:
+        starts = [folder, posixpath.splitext(doc)[0]]
+    files = [page + ending]
+    if not is_file:
+        inner = posixpath.join(posixpath.dirname(page), "src", posixpath.basename(page))
+        stems = (page, inner) if built else (page + ending,)
+        files += [stem + other for stem in stems for other in _PAGES]
+    reached = (posixpath.normpath(posixpath.join(up, file)) for up in starts for file in files)
+    return any(tree.listed(path) for path in reached if not path.startswith(".."))
+
+
+def _is_a_readme(name: str) -> bool:
+    """Whether a file called [name] is what GitHub shows for its folder, in any language."""
+    return name.casefold().startswith("readme")
+
+
+def _above(folder: str) -> list[str]:
+    """[folder] and each folder above it, up to the root, which is ``""``."""
+    found = [folder]
+    while found[-1]:
+        found.append(posixpath.dirname(found[-1]))
+    return found
+
+
+def _is_of_a_site(tree: Tree, folder: str) -> bool:
+    """Whether a website that follows ``/guide/setup.md`` from its own top is made from [folder]."""
+    return any(tree.listed(posixpath.join(up, name)) for up in _above(folder) for name in _SITES)
+
+
+def _names_a_repository(line: str, code: re.Match) -> bool:
+    """Whether [code] in [line] is the text of a link to the repository or the package it names:
+    ``[`owner/name`](https://github.com/owner/name)``."""
+    link = re.match(r"\]\(https?://[^/)\s]+/([^)\s#?]+?)(?:\.git)?/?[)#?]", line[code.end() :])
+    return link is not None and link.group(1) == code.group(1)
+
+
+def _an_example(path: str) -> bool:
+    """Whether [path], written as code, is a single name after ``./`` that has no ending.
+
+    ``./configure`` and ``./dist`` are what the reader runs or makes.  ``./install.sh`` is a file of
+    the repository, and so is what is named with ``../``.
+    """
+    dots, _, named = path.rstrip("/").partition("/")
+    return dots == "." and "/" not in named and not posixpath.splitext(named)[1]
+
+
 def _present(tree: Tree, folder: str, path: str) -> bool:
-    """Whether [path] exists from the root or from the doc's folder [folder].
+    """Whether [path] exists from the root, from the doc's folder [folder] or from one above it,
+    as a project inside the repository writes its own paths.
 
     A name such as ``internal/layout.AppID`` counts as present when the part
     before its last dot does: it names something inside that file or folder,
@@ -246,6 +404,11 @@ def _present(tree: Tree, folder: str, path: str) -> bool:
     """
     if tree.exists(path) or tree.exists(posixpath.join(folder, path)):
         return True
+    above = posixpath.dirname(folder)
+    while above:
+        if tree.listed(posixpath.join(above, path)):
+            return True
+        above = posixpath.dirname(above)
     head, dot, symbol = path.rpartition(".")
     if not dot or "/" in symbol or not any(char.isupper() for char in symbol):
         return False
@@ -258,6 +421,9 @@ def _link_path(raw: str) -> str | None:
     if target.startswith("<") and target.endswith(">"):
         target = target[1:-1].strip()
     if not target or target.startswith(("#", "//")) or _SCHEME.match(target):
+        return None
+    if "::" in target:
+        # An item of a Rust crate, which its documentation links by name: tower_http::trace.
         return None
     target = unquote(target.split("#", 1)[0].split("?", 1)[0])
     if not target or any(char in target for char in "*{}$<>|"):
@@ -284,7 +450,7 @@ def _code_path(span: str, tops: set[str]) -> str | None:
     if "/" not in span:
         return None
     text = _LOCATION.sub("", span.strip())
-    if not _PATH.match(text):
+    if not _PATH.match(text) or _STANDS_FOR.search(text):
         return None
     parts = text.rstrip("/").split("/")
     if parts[0] in (".", ".."):
@@ -292,7 +458,8 @@ def _code_path(span: str, tops: set[str]) -> str | None:
         if any(part.startswith("...") and set(part) == {"."} for part in parts):
             return None
         return text
-    if parts[0] not in tops or any(set(part) == {"."} for part in parts):
+    # What is in ".git" is git's own, and no file of the repository.
+    if parts[0] not in tops or parts[0] == ".git" or any(set(part) == {"."} for part in parts):
         return None
     return text.rstrip("/")
 

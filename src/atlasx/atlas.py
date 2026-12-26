@@ -19,13 +19,12 @@ from pathlib import Path
 
 from atlasx.check import (
     _CODE,
-    _FENCE_CLOSE,
-    _FENCE_OPEN,
     _LOCATION,
     _PATH,
     _SKIPPED_DIRS,
     IGNORE_MARKER,
     Tree,
+    _fenced,
     _link_path,
     markdown_files,
 )
@@ -310,21 +309,11 @@ def cited(doc: str, text: str) -> tuple[list[list], list[list]]:
 
 def _readable_lines(text: str):
     """Each line of [text] with its number, outside fenced code and without the ignore marker."""
-    fence = ""
-    for number, line in enumerate(text.splitlines(), 1):
-        fence_like = line.lstrip(" ")[:3] in ("```", "~~~")
-        if fence:
-            closing = _FENCE_CLOSE.match(line) if fence_like else None
-            if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence):
-                fence = ""
-            continue
-        opening = _FENCE_OPEN.match(line) if fence_like else None
-        if opening:
-            fence = opening.group(1)
-            continue
-        if IGNORE_MARKER in line:
-            continue
-        yield number, line
+    lines = text.splitlines()
+    fenced = _fenced(lines)
+    for number, line in enumerate(lines, 1):
+        if number not in fenced and IGNORE_MARKER not in line:
+            yield number, line
 
 
 def _span_path(span: str) -> str | None:

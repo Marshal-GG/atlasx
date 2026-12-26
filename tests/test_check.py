@@ -1,12 +1,15 @@
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from atlasx.check import check
 from atlasx.cli import main
+
+needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
 
 def write(root: Path, relative: str, text: str = "") -> None:
@@ -18,6 +21,22 @@ def write(root: Path, relative: str, text: str = "") -> None:
 def found(root: Path, **options) -> list[tuple[str, int, str, str]]:
     findings, _ = check(root, **options)
     return [(f.doc, f.line, f.target, f.kind) for f in findings]
+
+
+def left_by(root: Path, files: dict[str, str], *gone: str) -> list[tuple[str, int, str]]:
+    """What is found in a git repository of [files], none before [gone] was taken away: a doc that
+    was right and that a change made stale."""
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+    for relative, text in files.items():
+        write(root, relative, text)
+    git("init", "-q")
+    git("add", "-A")
+    assert found(root) == []
+    git("rm", "-r", "-q", "-f", *gone)
+    return [(doc, line, target) for doc, line, target, _ in found(root)]
 
 
 def test_a_link_to_a_missing_file_is_found(tmp_path):
@@ -124,6 +143,322 @@ def test_explicit_code_paths_do_not_fall_back_to_another_folder(tmp_path):
     ]
 
 
+@needs_git
+def test_a_file_that_went_is_missed_by_a_single_name_with_dots(tmp_path):
+    files = {
+        "README.md": "Run `./install.sh`, with `./settings.json`.\n",
+        "docs/guide.md": "See `../setup.py`,\n`../pyproject.toml`\nand `./plan.png`.\n",
+        "docs/plan.png": "",
+        **dict.fromkeys(("install.sh", "settings.json", "setup.py", "pyproject.toml", "a.py"), ""),
+    }
+    gone = [name for name in files if not name.endswith((".md", "a.py"))]
+    assert left_by(tmp_path, files, *gone) == [
+        ("README.md", 1, "install.sh"),
+        ("README.md", 1, "settings.json"),
+        ("docs/guide.md", 1, "setup.py"),
+        ("docs/guide.md", 2, "pyproject.toml"),
+        ("docs/guide.md", 3, "docs/plan.png"),
+    ]
+
+
+@needs_git
+def test_a_folder_that_went_is_missed_by_every_path_into_it(tmp_path):
+    files = {
+        "README.md": "Run `./scripts/build.sh`.\n",
+        "docs/guide.md": "See `./images/old.png`,\n`../tools/run.sh`\nand `../tools`.\n",
+        **dict.fromkeys(("scripts/build.sh", "docs/images/old.png", "tools/run.sh", "a.py"), ""),
+    }
+    assert left_by(tmp_path, files, "scripts", "docs/images", "tools") == [
+        ("README.md", 1, "scripts/build.sh"),
+        ("docs/guide.md", 1, "docs/images/old.png"),
+        ("docs/guide.md", 2, "tools/run.sh"),
+        ("docs/guide.md", 3, "tools"),
+    ]
+
+
+def test_what_the_reader_runs_or_makes_is_no_file_of_the_repository(tmp_path):
+    write(tmp_path, "README.md", "`./configure` `./dist/` `./gone.md` `../elsewhere`\n")
+    write(tmp_path, "docs/guide.md", "`./gradlew` `./gone.sh` `../gone`\n")
+    assert found(tmp_path) == [
+        ("README.md", 1, "gone.md", "code"),
+        ("docs/guide.md", 1, "docs/gone.sh", "code"),
+        ("docs/guide.md", 1, "gone", "code"),
+    ]
+
+
+def test_a_name_that_stands_for_another_is_an_example(tmp_path):
+    write(
+        tmp_path,
+        "README.md",
+        "`src/foo/a.py` `src/xxx.py` `src/version-X.Y.Z` `src/PROVIDER_NAME/a.js` `src/NNNN/a.py`\n"
+        "`src/chapterXX.md` `src/YYYY.md` `src/food.py` `src/RELEASE_NOTES.md` `src/XXE.md`\n",
+    )
+    write(tmp_path, "src/app.py")
+    assert [target for _, _, target, _ in found(tmp_path)] == [
+        *("src/food.py", "src/RELEASE_NOTES.md", "src/XXE.md"),
+    ]
+
+
+@needs_git
+def test_a_file_whose_name_holds_such_a_word_is_missed(tmp_path):
+    names = ("baz_utils.py", "foo-client/index.js", "MIME_TYPE.md", "FILE_NAME.md")
+    gone = [f"src/{name}" for name in names]
+    files = {"README.md": " ".join(f"`{name}`" for name in gone), "src/app.py": ""}
+    assert left_by(tmp_path, files | dict.fromkeys(gone, ""), *gone) == [
+        ("README.md", 1, name) for name in gone
+    ]
+
+
+def test_a_project_inside_the_repository_writes_its_own_paths(tmp_path):
+    write(tmp_path, "ci/run.sh")
+    write(tmp_path, "vendor/lib/ci/test.sh")
+    write(tmp_path, "vendor/lib/docs/ci.md", "`ci/test.sh` `ci/gone.sh`\n")
+    assert found(tmp_path) == [("vendor/lib/docs/ci.md", 1, "ci/gone.sh", "code")]
+
+
+def test_what_is_in_git_s_own_folder_is_not_checked(tmp_path):
+    write(tmp_path, ".git/config")
+    write(tmp_path, "README.md", "See `.git/hooks/pre-commit`.\n")
+    assert found(tmp_path) == []
+
+
+def test_the_text_of_a_link_to_a_repository_is_its_name(tmp_path):
+    write(tmp_path, "shop/app.py")
+    write(
+        tmp_path,
+        "README.md",
+        "[`shop/site`](https://github.com/shop/site) [`shop/api`](https://github.com/shop/api#x)\n"
+        "[`shop/gone.py`](https://github.com/shop/shop/blob/main/shop/gone.py)\n",
+    )
+    assert found(tmp_path) == [("README.md", 2, "shop/gone.py", "code")]
+
+
+# The address a website gives a page
+
+
+def test_a_page_s_address_on_a_website_reaches_its_file(tmp_path):
+    write(
+        tmp_path,
+        "docs/guide/start.md",
+        "[a](./install) [b](install.html) [c](../api/) [d](/guide/install#x) [e](/logo.svg)\n"
+        "[f](/api) [g](../install) [h](/img/plan.png) [i](@site/guide/install.mdx)\n"
+        '<a href="/guide/install.html">j</a>\n',
+    )
+    for file in ("guide/install.mdx", "api/index.md", "public/logo.svg", "static/img/plan.png"):
+        write(tmp_path, f"docs/{file}")
+    assert found(tmp_path) == []
+
+
+def test_a_page_that_is_not_there_is_missing_on_a_website_too(tmp_path):
+    write(
+        tmp_path,
+        "docs/guide/start.md",
+        "[a](./gone) [b](gone.html) [c](/guide/gone) [d](/gone.svg) [e](/other/install)\n",
+    )
+    write(tmp_path, "docs/guide/install.md")
+    assert [target for _, _, target, _ in found(tmp_path)] == [
+        *("docs/guide/gone", "docs/guide/gone.html", "guide/gone", "gone.svg", "other/install"),
+    ]
+
+
+def test_a_built_page_is_there_when_its_source_is(tmp_path):
+    write(tmp_path, "book/2018/src/ch01.md", "[now](../ch02-types.html) [no](../ch03.html)\n")
+    write(tmp_path, "book/2018/src/ch04.md", "[old](old/ch05.html) [here](ch01.html)\n")
+    write(tmp_path, "book/src/ch02-types.md")
+    write(tmp_path, "book/2018/src/old/ch05.md")
+    assert found(tmp_path) == [("book/2018/src/ch01.md", 1, "book/2018/ch03.html", "link")]
+
+
+@needs_git
+def test_a_built_page_is_not_there_for_one_of_its_name_elsewhere(tmp_path):
+    files = {
+        "docs/a.md": "[x](old/config.html) [y](/reports/install.html) [z](demo.html)\n",
+        "docs/old/config.md": "",
+        "docs/reports/install.html": "",
+        "docs/demo.html": "",
+        **dict.fromkeys(("other/deep/config.md", "docs/install.md", "blog/demo.md"), ""),
+    }
+    gone = ("docs/old/config.md", "docs/reports/install.html", "docs/demo.html")
+    assert left_by(tmp_path, files, *gone) == [
+        ("docs/a.md", 1, "docs/old/config.html"),
+        ("docs/a.md", 1, "reports/install.html"),
+        ("docs/a.md", 1, "docs/demo.html"),
+    ]
+
+
+@needs_git
+def test_a_file_moved_into_a_folder_called_as_the_doc_is_missed(tmp_path):
+    files = {
+        "docs/api.md": "[c](client.md) ![s](shot.png) [d](client)\n",
+        "docs/client.md": "",
+        "docs/shot.png": "",
+        "docs/api/client.md": "",
+        "docs/api/shot.png": "",
+    }
+    # A link with no ending may be the address of docs/api/client.md, read from the page's own.
+    assert left_by(tmp_path, files, "docs/client.md", "docs/shot.png") == [
+        ("docs/api.md", 1, "docs/client.md"),
+        ("docs/api.md", 1, "docs/shot.png"),
+    ]
+
+
+@needs_git
+def test_a_file_named_from_the_top_is_not_looked_for_in_the_folders_of_the_doc(tmp_path):
+    files = {
+        "docs/a.md": "[x](/src/app.py) [y](/guide/setup.md) ![z](/logo.svg)\n",
+        **dict.fromkeys(("src/app.py", "guide/setup.md", "logo.svg"), ""),
+        **dict.fromkeys(("docs/src/app.py", "docs/guide/setup.md", "docs/public/logo.svg"), ""),
+    }
+    assert left_by(tmp_path, files, "src", "guide", "logo.svg") == [
+        ("docs/a.md", 1, "src/app.py"),
+        ("docs/a.md", 1, "guide/setup.md"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "settings", ["docs/.vitepress/config.ts", ".vuepress/config.js", "docusaurus.config.ts"]
+)
+def test_a_file_named_from_the_top_of_a_website_made_here_is_there(tmp_path, settings):
+    write(tmp_path, settings)
+    write(tmp_path, "docs/a.md", "[y](/guide/setup.md) [n](/guide/gone.md)\n")
+    write(tmp_path, "docs/guide/setup.md")
+    assert found(tmp_path) == [("docs/a.md", 1, "guide/gone.md", "link")]
+
+
+@needs_git
+@pytest.mark.parametrize(
+    "doc", ["README.md", "CONTRIBUTING.md", ".github/guide.md", "lib/README.md"]
+)
+def test_a_doc_read_on_github_links_as_github_does(tmp_path, doc):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    folder = doc.rpartition("/")[0]
+    write(tmp_path, doc, "[a](install) [b](install.md)\n")
+    write(tmp_path, f"{folder}/install.md" if folder else "install.md")
+    assert found(tmp_path) == [(doc, 1, f"{folder}/install".lstrip("/"), "link")]
+
+
+# What is no link, or none of the repository's
+
+
+def test_an_item_of_a_rust_crate_is_no_file(tmp_path):
+    write(
+        tmp_path, "docs/a.md", "[x](tower_http::trace) [y]\n\n[y]: fn@crate::middleware::from_fn\n"
+    )
+    assert found(tmp_path) == []
+
+
+def test_brackets_after_a_link_by_name_hold_prose(tmp_path):
+    write(
+        tmp_path,
+        "README.md",
+        "Use [Pino][pino](fast) or [this](gone.md).\n\n[Pino]: https://a.io\n",
+    )
+    assert found(tmp_path) == [("README.md", 1, "gone.md", "link")]
+
+
+@needs_git
+def test_brackets_that_name_nothing_are_the_text_of_a_link(tmp_path):
+    text = "[Home][Docs](docs/a.md)\n\n```\n[docs]: x.md\n```\n"
+    assert left_by(tmp_path, {"README.md": text, "docs/a.md": ""}, "docs/a.md") == [
+        ("README.md", 1, "docs/a.md")
+    ]
+
+
+def test_a_fence_is_read_however_far_it_is_indented(tmp_path):
+    write(
+        tmp_path,
+        "docs/a.md",
+        "!!! note\n    Such as:\n\n    ```python\n    Foo[int](f=1)\n    ```\n    [x](gone.md)\n",
+    )
+    # Closed by nothing: it ends with what it is in.
+    write(tmp_path, "docs/b.md", "Write:\n\n    ```\n\n[y](lost.md)\n")
+    assert found(tmp_path) == [
+        ("docs/a.md", 7, "docs/gone.md", "link"),
+        ("docs/b.md", 5, "docs/lost.md", "link"),
+    ]
+
+
+@needs_git
+@pytest.mark.parametrize(
+    "block",
+    [
+        "```markdown\n- item\n    ```js\n    x\n    ```\n```\n",
+        "Write:\n\n    ```js\n\nand then\n\n```sh\nmake\n```\n",
+        "Write:\n\n    ```js\n\nand then\n\n    ```\n    x\n    ```\n",
+        "- item\n\n    ```js\n  x\n       ```\n",
+        "1. item\n\n     ```js\n\tx\n\n  ```\n",
+        "   ```js\n    ```\n        ```\n   ```\n",
+    ],
+    ids=["in a block", "as code", "as code, twice", "closed deeper", "with a tab", "deeper in one"],
+)
+def test_what_follows_a_block_of_code_is_read(tmp_path, block):
+    files = {"docs/a.md": f"[before](b.md)\n{block}\n[after](b.md)\n", "docs/b.md": ""}
+    last = block.count("\n") + 3
+    assert left_by(tmp_path, files, "docs/b.md") == [
+        ("docs/a.md", 1, "docs/b.md"),
+        ("docs/a.md", last, "docs/b.md"),
+    ]
+
+
+def test_an_example_in_a_block_of_code_does_not_end_it(tmp_path):
+    write(tmp_path, "a.md", "```markdown\n- item\n    ```js\n    ```\n[x](gone.md)\n```\n")
+    write(tmp_path, "b.md", "- item\n\n    ```md\n        ```\n    [x](gone.md)\n    ```\n")
+    assert found(tmp_path) == []
+
+
+def test_a_block_in_a_list_goes_on_after_an_empty_line(tmp_path):
+    write(tmp_path, "a.md", "- item\n\n    ```md\n\n    [x](gone.md)\n    ```\n")
+    assert found(tmp_path) == []
+
+
+def test_fences_of_two_kinds_take_no_longer_the_more_there_are(tmp_path):
+    write(tmp_path, "a.md", "    ````\n~~~ x\n```\n" * 20_000)
+    start = time.perf_counter()
+    found(tmp_path)
+    assert time.perf_counter() - start < 2
+
+
+@pytest.mark.parametrize(
+    "doc", ["docs/release-notes/1.0.md", "docs/changelogs/0.3.x.md", "CHANGELOG-2.md"]
+)
+def test_release_notes_name_files_that_went_and_their_links_are_checked(tmp_path, doc):
+    write(tmp_path, "src/app.py")
+    write(tmp_path, doc, "`src/old.py` went. See [the guide](/gone.md).\n")
+    assert found(tmp_path) == [(doc, 1, "gone.md", "link")]
+
+
+@needs_git
+@pytest.mark.parametrize(
+    "doc", ["packages/changelog-tool/docs/use.md", "packages/changesets-cli/README.md"]
+)
+def test_the_docs_of_a_tool_for_changelogs_are_live(tmp_path, doc):
+    files = {doc: "See `src/app.py`.\n", "src/app.py": "", "src/a.py": ""}
+    assert left_by(tmp_path, files, "src/app.py") == [(doc, 1, "src/app.py")]
+
+
+@pytest.mark.parametrize(
+    "folder", ["pkg/testdata", "src/__fixtures__", "tests/fixtures/site", "web/test/fixtures"]
+)
+def test_markdown_that_tests_read_is_not_checked(tmp_path, folder):
+    write(tmp_path, f"{folder}/a.md", "[x](gone.md)\n")
+    write(tmp_path, "fixtures/a.md", "[x](gone.md)\n")
+    assert found(tmp_path) == [("fixtures/a.md", 1, "fixtures/gone.md", "link")]
+
+
+@needs_git
+@pytest.mark.parametrize("doc", ["testdata/README.md", "tests/fixtures/readme.zh.md"])
+def test_a_readme_beside_what_tests_read_is_checked(tmp_path, doc):
+    files = {doc: "Made by `tools/make.py`.\n", "tools/make.py": "", "tools/a.py": ""}
+    assert left_by(tmp_path, files, "tools/make.py") == [(doc, 1, "tools/make.py")]
+
+
+def test_the_help_says_what_is_always_skipped(capsys):
+    with pytest.raises(SystemExit):
+        main(["check", "--help"])
+    said = "".join(capsys.readouterr().out.split())
+    assert "archive/*" in said and "allbutREADMEsin__fixtures__/*,testdata/*" in said
+
+
 def test_explicit_code_paths_keep_the_usual_exceptions(tmp_path):
     write(
         tmp_path,
@@ -187,7 +522,7 @@ def test_a_link_and_code_naming_one_path_count_once(tmp_path):
     assert found(tmp_path) == [("README.md", 1, "src/gone.py", "link")]
 
 
-@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+@needs_git
 def test_in_a_git_repository_ignored_docs_are_not_read(tmp_path):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     write(tmp_path, ".gitignore", "notes/\n")
@@ -196,7 +531,7 @@ def test_in_a_git_repository_ignored_docs_are_not_read(tmp_path):
     assert found(tmp_path) == [("README.md", 1, "gone.md", "link")]
 
 
-@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+@needs_git
 def test_in_a_git_repository_ignored_build_output_is_not_reported(tmp_path):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     write(tmp_path, ".gitignore", "dist/\n")
@@ -225,6 +560,41 @@ def test_the_command_exits_with_0_when_everything_exists(tmp_path, capsys):
     assert capsys.readouterr().out.splitlines() == [
         "No references to missing files in 2 Markdown files"
     ]
+
+
+def test_many_findings_end_with_the_files_that_hold_the_most(tmp_path, capsys):
+    write(tmp_path, "built.md", "".join(f"[{n}](gone{n}.md)\n" for n in range(16)))
+    for name in ("a", "b", "c", "d", "e", "f"):
+        write(tmp_path, f"docs/{name}.md", "[x](gone.md)\n")
+    assert main(["check", "--root", str(tmp_path)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[22:] == [
+        "22 references to missing files in 7 of 7 Markdown files",
+        "",
+        "The files with the most:",
+        "  16  built.md",
+        "   1  docs/a.md",
+        "   1  docs/b.md",
+        "   1  docs/c.md",
+        "   1  docs/d.md",
+        "   2  in 2 other files",
+        "To leave a file out of the check: --exclude FILE, or exclude in pyproject.toml",
+    ]
+
+
+def test_a_few_findings_or_those_of_one_file_end_with_the_count(tmp_path, capsys):
+    write(tmp_path, "a.md", "".join(f"[{n}](gone{n}.md)\n" for n in range(19)))
+    write(tmp_path, "b.md", "[x](gone.md)\n")
+    main(["check", "--root", str(tmp_path)])
+    assert capsys.readouterr().out.endswith(
+        "20 references to missing files in 2 of 2 Markdown files\n"
+    )
+    write(tmp_path, "b.md", "")
+    write(tmp_path, "a.md", "".join(f"[{n}](gone{n}.md)\n" for n in range(30)))
+    main(["check", "--root", str(tmp_path)])
+    assert capsys.readouterr().out.endswith(
+        "30 references to missing files in 1 of 2 Markdown files\n"
+    )
 
 
 def test_the_command_counts_several_findings(tmp_path, capsys):
@@ -330,7 +700,7 @@ def test_a_link_written_as_code_is_not_a_link(tmp_path):
     assert found(tmp_path) == []
 
 
-@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+@needs_git
 def test_a_file_deleted_but_not_yet_committed_is_missing(tmp_path):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     write(tmp_path, "src/old.py")

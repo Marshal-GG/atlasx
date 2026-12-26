@@ -8,11 +8,12 @@ import json
 import sys
 import time
 import tomllib
+from collections import Counter
 from pathlib import Path
 
 from atlasx import atlas, colour, mcp, questions
 from atlasx._version import __version__
-from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, Finding, check
+from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, TEST_DATA, Finding, check
 from atlasx.languages import READERS, language_of, spoken
 from atlasx.names import NameFinding, RevisionError, check_names
 
@@ -61,6 +62,33 @@ def _message(finding: Finding | NameFinding, target: str) -> str:
     if isinstance(finding, NameFinding):
         return f"{target} is no longer defined (it was in {finding.was_in})"
     return f"{target} does not exist"
+
+
+# More findings than this do not fit on a screen, so the files that hold most are listed after.
+_MANY = 20
+_MOST = 5
+
+
+def _where_most_are(docs: list[str]) -> list[str]:
+    """Lines that say which files hold the most findings, given the doc of each finding.
+
+    A first run on a repository with many docs may find hundreds, most of them often in a file or
+    two that a build writes or that another site shows.
+    """
+    counts = Counter(docs).most_common()
+    if len(docs) <= _MANY or len(counts) == 1:
+        return []
+    others = counts[_MOST:]
+    rest = sum(count for _, count in others)
+    width = len(str(max(counts[0][1], rest)))
+    lines = ["", "The files with the most:"]
+    lines += [f"  {count:>{width}}  {doc}" for doc, count in counts[:_MOST]]
+    if others:
+        lines.append(f"  {rest:>{width}}  in {len(others)} other file{'s' * (len(others) > 1)}")
+    return [
+        *lines,
+        "To leave a file out of the check: --exclude FILE, or exclude in pyproject.toml",
+    ]
 
 
 def _escape_message(value: str) -> str:
@@ -139,7 +167,8 @@ def main(argv: list[str] | None = None) -> int:
         metavar="GLOB",
         help=(
             "skip the Markdown files that match, at the top or in any folder; can be given more "
-            f"than once (always skipped: {', '.join(DEFAULT_EXCLUDES)})"
+            f"than once (always skipped: {', '.join(DEFAULT_EXCLUDES)}, and all but READMEs in "
+            f"{', '.join(TEST_DATA)})"
         ),
     )
     checking.add_argument(
@@ -266,6 +295,8 @@ def main(argv: list[str] | None = None) -> int:
             said = _message(finding, palette.missing(finding.target))
             print(f"{finding.doc}:{finding.line}: {said}")
         print(palette.count(summary(findings, total, names), not every))
+        for line in _where_most_are([finding.doc for finding in every]):
+            print(line)
     return 1 if every else 0
 
 

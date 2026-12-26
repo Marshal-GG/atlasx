@@ -5,12 +5,13 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_fenced_code_blocks_are_skipped
 --- old
-            fence = opening.group(1)
+        if number in fenced:
             opened = ""
             continue
 --- new
-            fence = ""
+        if False:
             opened = ""
+            continue
 --- end
 
 === a line with the marker is not checked
@@ -48,9 +49,9 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_code_that_is_not_a_repository_path_is_skipped
 --- old
-    if parts[0] not in tops or any(set(part) == {"."} for part in parts):
+    if parts[0] not in tops or parts[0] == ".git" or any(set(part) == {"."} for part in parts):
 --- new
-    if any(set(part) == {"."} for part in parts):
+    if parts[0] == ".git" or any(set(part) == {"."} for part in parts):
 --- end
 
 === explicit code paths start at the doc
@@ -98,9 +99,9 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_a_shortened_path_is_skipped
 --- old
-    if parts[0] not in tops or any(set(part) == {"."} for part in parts):
+    if parts[0] not in tops or parts[0] == ".git" or any(set(part) == {"."} for part in parts):
 --- new
-    if parts[0] not in tops:
+    if parts[0] not in tops or parts[0] == ".git":
 --- end
 
 === git-ignored build output is not reported
@@ -148,7 +149,7 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_an_indented_fence_is_still_a_fence
 --- old
-        fence_like = line.lstrip(" ")[:3] in ("```", "~~~")
+        fence_like = line[depth : depth + 3] in ("```", "~~~")
 --- new
         fence_like = line[:3] in ("```", "~~~")
 --- end
@@ -518,11 +519,8 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_code_blocks_ignored_lines_and_excluded_docs_are_skipped
 --- old
-            fence = opening.group(1)
-            continue
-        if IGNORE_MARKER in line or "`" not in line:
+        if number in fenced or IGNORE_MARKER in line or "`" not in line:
 --- new
-            continue
         if IGNORE_MARKER in line or "`" not in line:
 --- end
 
@@ -531,9 +529,9 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_code_blocks_ignored_lines_and_excluded_docs_are_skipped
 --- old
-        if IGNORE_MARKER in line or "`" not in line:
+        if number in fenced or IGNORE_MARKER in line or "`" not in line:
 --- new
-        if "`" not in line:
+        if number in fenced or "`" not in line:
 --- end
 
 === names: excluded docs are not read
@@ -594,9 +592,9 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_docs_about_the_past_are_not_read_for_names
 --- old
-        if about_the_past(doc):
-            continue
+        if about_the_past(doc) or is_test_data(doc):
 --- new
+        if is_test_data(doc):
 --- end
 
 === names: changelogs, release notes and news are about the past
@@ -836,9 +834,9 @@ file: src/atlasx/atlas.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
 expect: FAILED tests/test_atlas.py::test_fenced_code_is_skipped_in_docs
 --- old
-            fence = opening.group(1)
+        if number not in fenced and IGNORE_MARKER not in line:
 --- new
-            fence = ""
+        if IGNORE_MARKER not in line:
 --- end
 
 === atlas: a line with the marker is skipped in docs
@@ -846,11 +844,9 @@ file: src/atlasx/atlas.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
 expect: FAILED tests/test_atlas.py::test_a_line_with_the_marker_is_skipped_in_docs
 --- old
-        if IGNORE_MARKER in line:
-            continue
+        if number not in fenced and IGNORE_MARKER not in line:
 --- new
-        if False:
-            continue
+        if number not in fenced:
 --- end
 
 === atlas: a link out of the root is not a path
@@ -3082,4 +3078,502 @@ expect: FAILED tests/test_javascript_atlas.py::test_a_name_that_cannot_be_writte
             value = {name: item for name, item in value.items() if is_text([name, item])}
 --- new
             pass
+--- end
+
+=== a page's address reaches its file
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_page_s_address_on_a_website_reaches_its_file
+--- old
+            if resolved is None or tree.exists(resolved) or _a_page(tree, doc, link):
+--- new
+            if resolved is None or tree.exists(resolved):
+--- end
+
+=== a page's ending is left out
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_page_s_address_on_a_website_reaches_its_file
+--- old
+        files += [stem + other for stem in stems for other in _PAGES]
+--- new
+        files += []
+--- end
+
+=== a website reads from its own folder
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_page_s_address_on_a_website_reaches_its_file
+--- old
+        for up in _above(folder):
+            if not
+--- new
+        for up in (folder,):
+            if not
+--- end
+
+=== a website serves its public and static folders
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_page_s_address_on_a_website_reaches_its_file
+--- old
+            starts += [posixpath.join(up, "public"), posixpath.join(up, "static")]
+--- new
+--- end
+
+=== a page may be shown as a folder
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_page_s_address_on_a_website_reaches_its_file
+--- old
+        starts = [folder, posixpath.splitext(doc)[0]]
+--- new
+        starts = [folder]
+--- end
+
+=== a built page is read as its source
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_page_s_address_on_a_website_reaches_its_file
+--- old
+        stems = (page, inner) if built else (page + ending,)
+--- new
+        stems = (page + ending,)
+--- end
+
+=== a page that is not there is missing
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_page_that_is_not_there_is_missing_on_a_website_too
+--- old
+    return any(tree.listed(path) for path in reached if not path.startswith(".."))
+--- new
+    return any(path for path in reached if not path.startswith(".."))
+--- end
+
+=== a built page leaves out the folder src
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_built_page_is_there_when_its_source_is
+--- old
+        stems = (page, inner) if built else (page + ending,)
+--- new
+        stems = (page,) if built else (page + ending,)
+--- end
+
+=== a doc read on GitHub links as GitHub does
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_doc_read_on_github_links_as_github_does
+--- old
+    if folder in ("", ".github") or _is_a_readme(name):
+--- new
+    if False:
+--- end
+
+=== an item of a Rust crate is no file
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_an_item_of_a_rust_crate_is_no_file
+--- old
+    if "::" in target:
+--- new
+    if False:
+--- end
+
+=== brackets after a link by name hold prose
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_brackets_after_a_link_by_name_hold_prose
+--- old
+        if not (by_name and match["text"].casefold() in labels):
+--- new
+        if True:
+--- end
+
+=== a block of code ends with the list it is in
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_fence_is_read_however_far_it_is_indented
+--- old
+        if fence and indent > 3 and line.strip() and depth < indent - 3 and line[0] != "\t":
+--- new
+        if False:
+--- end
+
+=== release notes name what went
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_release_notes_name_files_that_went_and_their_links_are_checked
+--- old
+        if links_only or records_changes:
+--- new
+        if links_only:
+--- end
+
+=== Markdown that tests read is not checked
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_markdown_that_tests_read_is_not_checked
+--- old
+    docs = [doc for doc in markdown_files(root, tuple(excludes), tree) if not is_test_data(doc)]
+--- new
+    docs = markdown_files(root, tuple(excludes), tree)
+--- end
+
+=== a name that stands for another is an example
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_name_that_stands_for_another_is_an_example
+--- old
+    if not _PATH.match(text) or _STANDS_FOR.search(text):
+--- new
+    if not _PATH.match(text):
+--- end
+
+=== words in capitals are files
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_file_whose_name_holds_such_a_word_is_missed
+--- old
+|[A-Z_]+_(?:NAME|TYPE))(?=/|$)
+--- new
+|[A-Z_]+_(?:NAME|TYPE)\b)
+--- end
+
+=== a path with dots is not looked for from the top
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_explicit_code_paths_do_not_fall_back_to_another_folder
+--- old
+                if resolved is None or _present(tree, "", resolved):
+--- new
+                if resolved is None or _present(tree, "", resolved) or tree.exists(path[2:]):
+--- end
+
+=== what the reader makes is no file
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_what_the_reader_runs_or_makes_is_no_file_of_the_repository
+--- old
+                if not _an_example(path):
+--- new
+                if True:
+--- end
+
+=== a single name with an ending is a file
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_file_that_went_is_missed_by_a_single_name_with_dots
+--- old
+    return dots == "." and "/" not in named and not posixpath.splitext(named)[1]
+--- new
+    return dots == "." and "/" not in named
+--- end
+
+=== a project inside writes its own paths
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_project_inside_the_repository_writes_its_own_paths
+--- old
+    while above:
+        if tree.listed
+--- new
+    while False:
+        if tree.listed
+--- end
+
+=== git's own folder is not checked
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_what_is_in_git_s_own_folder_is_not_checked
+--- old
+    if parts[0] not in tops or parts[0] == ".git" or any(set(part) == {"."} for part in parts):
+--- new
+    if parts[0] not in tops or any(set(part) == {"."} for part in parts):
+--- end
+
+=== a repository's name is no path
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_the_text_of_a_link_to_a_repository_is_its_name
+--- old
+            if path is None or _names_a_repository(line, match):
+--- new
+            if path is None:
+--- end
+
+=== changelogs of any name are the past
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_only_names_of_the_past_are_taken_for_the_past
+--- old
+    if _records_changes(doc):
+        return True
+
+--- new
+
+--- end
+
+=== names: a list of breaking changes is about the past
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_only_names_of_the_past_are_taken_for_the_past
+--- old
+    {"breakingchanges", "changelog",
+--- new
+    {"changelog",
+--- end
+
+=== a deep fence hides what is in it
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_fence_is_read_however_far_it_is_indented
+--- old
+        elif fence_like:
+--- new
+        elif fence_like and depth < 4:
+--- end
+
+=== many findings say which files hold the most
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_many_findings_end_with_the_files_that_hold_the_most
+--- old
+        for line in _where_most_are([finding.doc for finding in every]):
+--- new
+        for line in []:
+--- end
+
+=== the files past the first few are counted together
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_many_findings_end_with_the_files_that_hold_the_most
+--- old
+    others = counts[_MOST:]
+--- new
+    others = []
+--- end
+
+=== a few findings need no list of files
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_few_findings_or_those_of_one_file_end_with_the_count
+--- old
+    if len(docs) <= _MANY or len(counts) == 1:
+--- new
+    if len(counts) == 1:
+--- end
+
+=== the findings of one file need no list of files
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_few_findings_or_those_of_one_file_end_with_the_count
+--- old
+    if len(docs) <= _MANY or len(counts) == 1:
+--- new
+    if len(docs) <= _MANY:
+--- end
+
+=== a single name after ../ is a file
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_what_the_reader_runs_or_makes_is_no_file_of_the_repository
+--- old
+    return dots == "." and "/" not in named and not posixpath.splitext(named)[1]
+--- new
+    return "/" not in named and not posixpath.splitext(named)[1]
+--- end
+
+=== a path whose folder went is missed
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_folder_that_went_is_missed_by_every_path_into_it
+--- old
+    return dots == "." and "/" not in named and not posixpath.splitext(named)[1]
+--- new
+    return dots == "." and not posixpath.splitext(named.split("/")[0])[1]
+--- end
+
+=== a fence is closed by one no more than three spaces deeper
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_an_example_in_a_block_of_code_does_not_end_it
+--- old
+            deepest = 3 if indent <= 3 else indent + 3
+--- new
+            deepest = depth
+--- end
+
+=== a fence in a list may be closed three spaces deeper
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_fence_is_read_however_far_it_is_indented
+--- old
+            deepest = 3 if indent <= 3 else indent + 3
+--- new
+            deepest = 3
+--- end
+
+=== a line that starts with a tab does not end a block
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_what_follows_a_block_of_code_is_read
+--- old
+        if fence and indent > 3 and line.strip() and depth < indent - 3 and line[0] != "\t":
+--- new
+        if fence and indent > 3 and line.strip() and depth < indent - 3:
+--- end
+
+=== an empty line does not end a block of code
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_block_in_a_list_goes_on_after_an_empty_line
+--- old
+        if fence and indent > 3 and line.strip() and depth < indent - 3 and line[0] != "\t":
+--- new
+        if fence and indent > 3 and depth < indent - 3 and line[:1] != "\t":
+--- end
+
+=== a built page's own address leaves out the folder src
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_built_page_is_there_when_its_source_is
+--- old
+        starts = [folder, *([posixpath.dirname(folder)] if folder.endswith("/src") else [])]
+--- new
+        starts = [folder]
+--- end
+
+=== a link that names a file is no address of a page
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_file_moved_into_a_folder_called_as_the_doc_is_missed
+--- old
+    elif is_file:
+        return False
+
+--- new
+--- end
+
+=== a file named from the top is read from the top
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_file_named_from_the_top_is_not_looked_for_in_the_folders_of_the_doc
+--- old
+            if not is_file or of_site or _is_of_a_site(tree, up):
+--- new
+            if True:
+--- end
+
+=== a file named from the top of a website is there
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_file_named_from_the_top_of_a_website_made_here_is_there
+--- old
+            if not is_file or of_site or _is_of_a_site(tree, up):
+--- new
+            if not is_file or of_site:
+--- end
+
+=== @site is the top of a website
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_page_s_address_on_a_website_reaches_its_file
+--- old
+            if not is_file or of_site or _is_of_a_site(tree, up):
+--- new
+            if not is_file or _is_of_a_site(tree, up):
+--- end
+
+=== a README beside test data is checked
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_readme_beside_what_tests_read_is_checked
+--- old
+    return _excluded(doc, TEST_DATA) and not _is_a_readme(posixpath.basename(doc))
+--- new
+    return _excluded(doc, TEST_DATA)
+--- end
+
+=== the help names the test data that is skipped
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_the_help_says_what_is_always_skipped
+--- old
+{', '.join(TEST_DATA)})"
+--- new
+)"
+--- end
+
+=== a folder of release notes is known by its whole name
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_the_docs_of_a_tool_for_changelogs_are_live
+--- old
+not _FOLDERS_OF_CHANGES.isdisjoint(map(_plain, folders))
+--- new
+any(_plain(part).startswith("change") for part in folders)
+--- end
+
+=== what is in a folder of changelogs is one
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_release_notes_name_files_that_went_and_their_links_are_checked
+--- old
+    if ".changeset" in folders or not
+--- new
+    if False and not
+--- end
+
+=== a note in .changeset is about the past
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_only_names_of_the_past_are_taken_for_the_past
+--- old
+    if ".changeset" in folders or not
+--- new
+    if not
+--- end
+
+=== a word stands for another only by itself
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_a_file_whose_name_holds_such_a_word_is_missed
+--- old
+(?:foo|foobar|baz|xxx)(?:\.\w+)*|
+--- new
+(?:foo|foobar|baz|xxx)[^/]*|
+--- end
+
+=== names: a policy on breaking changes is live
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_only_names_of_the_past_are_taken_for_the_past
+--- old
+PAST_DOC_PARTS = ("migrat", "upgrad")
+--- new
+PAST_DOC_PARTS = ("breakingchange", "migrat", "upgrad")
+--- end
+
+=== brackets that name nothing are a link's text
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_brackets_that_name_nothing_are_the_text_of_a_link
+--- old
+        if not (by_name and match["text"].casefold() in labels):
+--- new
+        if not by_name:
+--- end
+
+=== a name defined in a block of code names nothing
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
+expect: FAILED tests/test_check.py::test_brackets_that_name_nothing_are_the_text_of_a_link
+--- old
+enumerate(lines, 1) if number not in fenced)
+    labels
+--- new
+enumerate(lines, 1))
+    labels
 --- end

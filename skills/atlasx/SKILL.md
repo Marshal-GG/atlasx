@@ -43,6 +43,9 @@ example, meant not to exist, goes in a code block, or on a line with `<!-- atlas
   repository when the target starts with `/`.
 - Paths written as code, when they start with a folder at the top of the repository, or with `./`
   or `../`, which are read from the doc's folder.
+- In docs that become a website, a link to the address of a page, such as `/guide/setup` for
+  `guide/setup.md`, counts as present when the page is there. A link that names a file by its
+  ending, such as `setup.md`, is that file, as on GitHub.
 - In a git repository, letter case counts, as on Linux and on GitHub, even where the disk ignores
   it: fix a finding's case rather than calling it a false report.
 - It leaves alone code blocks, web links, anchors, patterns such as `*.md`, changelogs, folders
