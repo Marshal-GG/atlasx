@@ -13,8 +13,8 @@ answers that reading one file cannot give:
 4. Which tests cover it?
 5. What is defined more than once?
 
-The atlas answers them from one file, on the command line and over MCP, for the Python, JavaScript
-and TypeScript code and the Markdown docs of a repository. It is a map, not a check: it never fails
+The atlas answers them from one file, on the command line and over MCP, for the code and the
+Markdown docs of a repository. It is a map, not a check: it never fails
 a build.
 
 ## What the index holds
@@ -37,6 +37,12 @@ that comes from anywhere but the file's own bytes:
   `outDir`, `rootDir` and `extends`.
 - **A `package.json`**: the package's name and version, the files that importing it reaches, the
   packages it needs and where each is to come from, and the folders of its workspace.
+- **A file of [another language](../01_guide/04_languages.md)**: what it defines, with lines; its
+  imports; the names its code uses, those that a function declares for itself left out; and how
+  many tests it holds.
+- **A `pubspec.yaml`**: the name of its package.
+- **A `Cargo.toml`**: the name of its crate, the files that a crate starts from, and where each crate
+  it needs is.
 - **A Markdown file**: the paths it cites in links and in code, with their lines, and the names it
   cites in code, such as `Tree.exists` or `check()`. Fenced code and lines holding
   `atlasx: ignore` are skipped, as `atlasx check` skips them.

@@ -1096,9 +1096,9 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
 expect: FAILED tests/test_questions.py::test_find_matches_a_method_by_its_own_name_or_with_its_class
 --- old
-                if qualname[-len(parts) :] == parts:
+                if named_by(parts, qualname[-len(parts) :]):
 --- new
-                if qualname == parts:
+                if parts == qualname:
 --- end
 
 === questions: find needs the right module before a name
@@ -1106,9 +1106,9 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
 expect: FAILED tests/test_questions.py::test_find_needs_the_right_module_before_a_name
 --- old
-        return not prefix or ".".join(prefix) in self.readers[file].prefixes(file)
+        if not prefix or written in reader.prefixes(file):
 --- new
-        return True
+        if True:
 --- end
 
 === questions: find offers close names
@@ -1291,7 +1291,7 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
 expect: FAILED tests/test_questions.py::test_tests_are_the_test_files_that_depend_on_it
 --- old
-            if tests_only and not atlas.is_test(importer):
+            if tests_only and not (by_tests or atlas.is_test(importer)):
                 continue
 --- new
             if False:
@@ -1343,9 +1343,9 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
 expect: FAILED tests/test_questions.py::test_duplicates_are_functions_and_classes_defined_in_two_files
 --- old
-        if definition.kind not in ("function", "class") or len(definition.parts) > 1:
+        if len(definition.parts) > 1 or definition.kind not in atlas.readers[definition.file].TWICE:
 --- new
-        if definition.kind not in ("function", "class", "method"):
+        if definition.kind not in {*atlas.readers[definition.file].TWICE, "method"}:
 --- end
 
 === questions: duplicates count files, not definitions
@@ -2374,9 +2374,10 @@ file: src/atlasx/reader.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_names.py
 expect: FAILED tests/test_javascript_names.py::test_what_the_code_no_longer_defines_is_reported
 --- old
-HOLDS_NAMES = frozenset({"class", "enum", "interface", "namespace", "type"})
+    {"class", "enum", "extension", "interface", "mixin", "module", "namespace", "object"}
+    | {"protocol", "struct", "trait", "type", "union"}
 --- new
-HOLDS_NAMES = frozenset({"class"})
+    {"class"}
 --- end
 
 === javascript: an index file is called after its folder
@@ -2563,9 +2564,9 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_atlas.py
 expect: FAILED tests/test_javascript_atlas.py::test_find_takes_a_path_without_its_ending
 --- old
-            return sorted(matching or self._called(path)), []
+            files = sorted(matching or self._called(path))
 --- new
-            return sorted(matching), []
+            files = sorted(matching)
 --- end
 
 === questions: a member used after a dot is used
@@ -2720,7 +2721,7 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_names.py
 expect: FAILED tests/test_javascript_names.py::test_what_moved_to_a_package_that_a_file_gives_on_whole_may_still_be_there
 --- old
-    if reader.CAUTIOUS and names - still and _moved_to_a_package(root, base, reader):
+    if reader.CAUTIOUS and names - still:
 --- new
     if False:
 --- end
@@ -2730,9 +2731,9 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_names.py
 expect: FAILED tests/test_javascript_names.py::test_what_moved_to_a_package_that_a_file_gives_on_whole_may_still_be_there
 --- old
-    return bool(reader.given_on(now) - reader.given_on(before or ""))
+    new = reader.given_on(now) - reader.given_on(before or "")
 --- new
-    return bool(reader.given_on(now))
+    new = reader.given_on(now)
 --- end
 
 === javascript names: a type in a comment is there
@@ -3618,4 +3619,2779 @@ expect: FAILED tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not
         if pattern and not pattern.startswith("!")
 --- new
         if pattern
+--- end
+
+=== scanner: a bracket must close its own kind
+file: src/atlasx/scanner.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_file_that_is_not_dart_says_why[f(]) {}-line 1: ] closes a (]
+--- old
+                    if words[opened][-1] != _CLOSES[word]:
+--- new
+                    if False:
+--- end
+
+=== scanner: a bracket that nothing opened is refused
+file: src/atlasx/scanner.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_file_that_is_not_dart_says_why
+--- old
+                    if not stack:
+                        if inside
+--- new
+                    if not stack and inside:
+                        if inside
+--- end
+
+=== scanner: a comment may hold a comment
+file: src/atlasx/scanner.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_comments_may_hold_comments
+--- old
+            depth += 1 if part.group() == "/*" else -1
+--- new
+            depth = 1 if part.group() == "/*" else 0
+--- end
+
+=== scanner: the first line may name an interpreter
+file: src/atlasx/scanner.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_script_may_name_its_interpreter
+--- old
+        script = text.startswith("#!") and not text.startswith("#![")
+--- new
+        script = False
+--- end
+
+=== scanner: the nearest scope says whose a name is
+file: src/atlasx/scanner.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_the_scope_that_starts_last_says_whose_a_name_is
+--- old
+            if last >= token:
+                return member
+--- new
+            if True:
+                return member
+--- end
+
+=== scanner: a getter and its setter are one name
+file: src/atlasx/scanner.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+        if name not in self._seen:
+--- new
+        if True:
+--- end
+
+=== dart: code in a text is read
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_code_inside_a_text_is_read_and_its_quotes_are_told_apart
+--- old
+            end = tokens.held(end, end + 2, "${")
+--- new
+            end = text.index("}", end) + 1
+--- end
+
+=== dart: a name in a text is read
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_code_inside_a_text_is_read_and_its_quotes_are_told_apart
+--- old
+            tokens.add(NAME, name.group(), end, name.end())
+--- new
+            pass
+--- end
+
+=== dart: a text that is never closed is refused
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_file_that_is_not_dart_says_why
+--- old
+            raise tokens.unreadable(at, "a quote is never closed")
+--- new
+            return end
+--- end
+
+=== dart: a record may be the type of what a modifier is for
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+        if not self.sign(token, "("):
+            return False
+        # A record
+--- new
+        return False
+        # A record
+--- end
+
+=== dart: an import under a condition reaches both files
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_imports_are_read_with_what_they_take
+--- old
+                if self.kinds[at] == TEXT:
+                    paths.append(self._path(at))
+--- new
+                pass
+--- end
+
+=== dart: the names an import hides are read
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_imports_are_read_with_what_they_take
+--- old
+                    hidden += names
+--- new
+                    pass
+--- end
+
+=== dart: an extension without a name defines nothing
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_an_extension_without_a_name_defines_nothing
+--- old
+            if self.sign(body, "{"):
+                self._scope(body + 1, self.tokens.closing[body], ".")
+--- new
+            self._scope(body + 1, self.tokens.closing[body], "on")
+--- end
+
+=== dart: the head of a class makes fields of what is final
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_constructor_in_the_head_of_a_class_makes_its_fields
+--- old
+            self._taken(called, takes, kind == "type")
+--- new
+            pass
+--- end
+
+=== dart: only what is final or var in the head is a field
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_constructor_in_the_head_of_a_class_makes_its_fields
+--- old
+                if makes:
+--- new
+                if True:
+--- end
+
+=== dart: a comma between the types of a map ends nothing in the head
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_constructor_in_the_head_of_a_class_makes_its_fields
+--- old
+                token = (self.angles(token, _NEVER_IN_A_TYPE) or token + 1) - 1
+--- new
+                pass
+--- end
+
+=== dart: the values of an enum are its members
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_the_values_of_an_enum_come_before_its_members
+--- old
+            first = self._values(called, first, closing)
+--- new
+            pass
+--- end
+
+=== dart: a constructor without a name of its own is the class
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_members_are_named_after_their_class
+--- old
+            if owner and word == owner and before is None:
+--- new
+            if False:
+--- end
+
+=== dart: the braces of a map are not the body of a constructor
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_members_are_named_after_their_class
+--- old
+            if self.sign(token, "{") and not (begun and self._wants_a_value(token - 1)):
+--- new
+            if self.sign(token, "{"):
+--- end
+
+=== dart: the braces of a switch are not the body of a constructor
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_members_are_named_after_their_class
+--- old
+            return self.is_name(self.tokens.opening[token] - 1, "switch")
+--- new
+            return False
+--- end
+
+=== dart: a body may follow a count that goes up
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_members_are_named_after_their_class
+--- old
+ and self.words[token] not in ("++", "--", "!")
+--- new
+--- end
+
+=== dart: a comma between types does not end a value
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+                if after is not None and self.sign(after, "(", "[", "{", ".", ",", ";", ")"):
+--- new
+                if False:
+--- end
+
+=== dart: what is read in no declaration is refused
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_file_that_is_not_dart_says_why
+--- old
+        if name is None or not named:
+            raise self.not_read(token)
+--- new
+        if name is None or not named:
+            return token + 1
+--- end
+
+=== dart: what a function takes holds in its body
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_name_that_a_function_declares_is_not_the_one_at_the_top
+--- old
+                    last = self._end_of_function(self.tokens.closing[opening])
+--- new
+                    pass
+--- end
+
+=== dart: what a loop declares holds in its one statement
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_name_that_a_function_declares_is_not_the_one_at_the_top
+--- old
+        if self.is_name(self.tokens.opening[closing] - 1, "for"):
+--- new
+        if False:
+--- end
+
+=== dart: a name asked about is not one that is declared
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_name_from_outside_is_used
+--- old
+            asks = self.is_name(opening - 1, *_ASKS)
+--- new
+            asks = False
+--- end
+
+=== dart: what is given by name is a member
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_what_follows_a_dot_or_names_what_is_given_is_a_member
+--- old
+            if given and self.sign(around[token] or 0, "("):
+--- new
+            if False:
+--- end
+
+=== dart: the key of a map is a name that is used
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_name_from_outside_is_used
+--- old
+self.sign(token - 1, "(", ",")
+            if given and self.sign(around[token] or 0, "("):
+--- new
+self.sign(token - 1, "(", ",", "{")
+            if given:
+--- end
+
+=== dart: a member read in its class is a member
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_member_of_the_class_is_not_the_name_that_an_import_gives
+--- old
+            self.scopes.add(held.rpartition(".")[2], body, closing, member=True)
+--- new
+            pass
+--- end
+
+=== dart: a file that a program wrote is known by its name
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_what_a_program_wrote_is_left_out
+--- old
+    if _GENERATED_FILE.search(path):
+--- new
+    if False:
+--- end
+
+=== dart: a file that a program wrote is known by its first lines
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_what_a_program_wrote_is_left_out
+--- old
+    if _generated(text[: tokens.starts[0]]):
+--- new
+    if False:
+--- end
+
+=== dart: what an importer defines itself is not taken from the import
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_an_import_takes_the_names_that_the_file_uses
+--- old
+                names = names if prefix else names - own
+--- new
+                names = names
+--- end
+
+=== dart: a name of an import with a prefix is written after it
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_an_import_takes_the_names_that_the_file_uses
+--- old
+        if prefix is not None:
+--- new
+        if False:
+--- end
+
+=== dart: a private name stays in its library
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_an_import_takes_the_names_that_the_file_uses
+--- old
+ if held[0] != "_"} for name in self.entries
+--- new
+} for name in self.entries
+--- end
+
+=== dart: a hidden name is not taken
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_an_import_takes_the_names_that_the_file_uses
+--- old
+    return names - set(hidden)
+--- new
+    return names
+--- end
+
+=== dart: only the names shown are taken
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_an_import_takes_the_names_that_the_file_uses
+--- old
+    if shown is not None:
+--- new
+    if False:
+--- end
+
+=== dart: the importer's own package comes first
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_two_packages_of_one_name_say_nothing_but_to_their_own_files
+--- old
+            if not folder or importer.startswith(folder + "/"):
+--- new
+            if False:
+--- end
+
+=== dart: two packages of one name say nothing
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_two_packages_of_one_name_say_nothing_but_to_their_own_files
+--- old
+        return folders[0] if len(folders) == 1 else None
+--- new
+        return folders[0] if folders else None
+--- end
+
+=== dart: exports are followed to their end
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_exports_are_followed_whatever_the_files_are_called
+--- old
+                waiting += givers[name]
+--- new
+                pass
+--- end
+
+=== dart: a part sees what its library imports
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_the_parts_of_a_library_see_each_other_and_its_imports
+--- old
+            for held in self._directives[library]:
+--- new
+            for held in self._directives[name]:
+--- end
+
+=== dart: the parts of a library see each other
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_the_parts_of_a_library_see_each_other_and_its_imports
+--- old
+                    if used or mate == library:
+--- new
+                    if mate == library:
+--- end
+
+=== dart: an extension is used by what it adds
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_an_extension_is_used_where_what_it_adds_is
+--- old
+                used += self._extending(name, names - set(used))
+--- new
+                pass
+--- end
+
+=== dart: a mark from which a build makes code may make a name
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_names.py
+expect: FAILED tests/test_dart_names.py::test_what_a_build_or_a_package_may_give_is_not_called_gone
+--- old
+    return set(_GIVEN_ON.findall(text)) | marks
+--- new
+    return set(_GIVEN_ON.findall(text))
+--- end
+
+=== dart: a mark that makes nothing keeps no name
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_names.py
+expect: FAILED tests/test_dart_names.py::test_what_a_build_or_a_package_may_give_is_not_called_gone
+--- old
+        if mark not in _MAKES_NOTHING
+
+--- new
+--- end
+
+=== names: what a build makes is called after what is marked
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_names.py
+expect: FAILED tests/test_dart_names.py::test_what_a_build_or_a_package_may_give_is_not_called_gone
+--- old
+if any(held in name.casefold() for held in made_from)}
+--- new
+if made_from}
+--- end
+
+=== names: only what is newly given or marked may make a name
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_names.py
+expect: FAILED tests/test_dart_names.py::test_what_a_build_or_a_package_may_give_is_not_called_gone
+--- old
+    new = reader.given_on(now) - reader.given_on(before or "")
+--- new
+    new = reader.given_on(now)
+--- end
+
+=== names: a member goes with its class
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_names.py
+expect: FAILED tests/test_dart_names.py::test_a_member_went_with_its_class_though_another_class_has_one_called_so
+--- old
+(*self.qualname[:-1], self.word) if len(self.reader.SIGNS) > 1 else (self.word,)
+--- new
+(self.word,)
+--- end
+
+=== names: other signs than a dot are read
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_names.py
+expect: FAILED tests/test_dart_names.py::test_what_the_code_no_longer_defines_is_reported
+--- old
+    return tuple(_JOINS.split(name.removeprefix("::")))
+--- new
+    return tuple(name.split("."))
+--- end
+
+=== the atlas counts what may be twice by its language
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_what_two_files_define_is_a_question
+--- old
+definition.kind not in atlas.readers[definition.file].TWICE
+--- new
+definition.kind not in ("function", "class")
+--- end
+
+=== dart: const before a call declares nothing
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_name_from_outside_is_used
+--- old
+        if self.is_name(before, *_MODIFIERS) and self.sign(after, "("):
+--- new
+        if False:
+--- end
+
+=== the atlas follows a file's names where the language says so
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_what_takes_the_names_of_a_file_from_another_depends_on_it
+--- old
+        if not self.readers[name].FOLLOWED:
+--- new
+        if True:
+--- end
+
+=== the atlas counts no use of a file's names in the file itself
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_what_takes_the_names_of_a_file_from_another_depends_on_it
+--- old
+                if user[0] != name or user[3]:
+--- new
+                if True:
+--- end
+
+=== the atlas keeps to tests when asked for those that cover a file
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_atlas.py
+expect: FAILED tests/test_dart_atlas.py::test_what_takes_the_names_of_a_file_from_another_depends_on_it
+--- old
+            if importer in seen or (tests_only and not (by_tests or atlas.is_test(importer))):
+--- new
+            if importer in seen:
+--- end
+
+=== rust: a raw text ends with as many signs as it starts with
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_quotes_and_comments_are_told_from_code
+--- old
+tokens.text.find('"' + opens.group(1), opens.end())
+--- new
+tokens.text.find('"', opens.end())
+--- end
+
+=== rust: a raw text that is never closed is refused
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_file_that_is_not_rust_says_why
+--- old
+    if end < 0:
+        raise tokens.unreadable(at, "a quote is never closed")
+--- new
+    if end < 0:
+        end = len(tokens.text)
+--- end
+
+=== rust: a word of the language may be a name
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+        return self.words[token].removeprefix("r#")
+--- new
+        return self.words[token]
+--- end
+
+=== rust: a name that no code can write defines nothing
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+        if owner is not None and self.words[token] != "_":
+--- new
+        if owner is not None:
+--- end
+
+=== rust: what stands before a function is no constant
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+            if word == "const" and not self.is_name(after, "fn", "impl", "trait", *_BEFORE_AN_ITEM):
+--- new
+            if word == "const":
+--- end
+
+=== rust: a macro that all may use is known as one
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_macros_of_a_crate_need_no_import
+--- old
+                    self.exported.append(self.word(opens) + "!")
+--- new
+                    pass
+--- end
+
+=== rust: what a macro is given is read
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_the_declarations_that_a_macro_is_given_are_read
+--- old
+            self._held_by_a_macro(opens, owner, member)
+--- new
+            pass
+--- end
+
+=== rust: what was read of a macro's own language is dropped
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_the_declarations_that_a_macro_is_given_are_read
+--- old
+            for held, size in zip(lists, sizes, strict=True):
+                del held[size:]
+--- new
+            pass
+--- end
+
+=== rust: the code for each system is read
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_the_declarations_that_a_macro_is_given_are_read
+--- old
+            while self.is_name(token, "if") and self.sign(token + 1, "#"):
+--- new
+            while False:
+--- end
+
+=== rust: a bracket of a type's own does not end its head
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+            closed = self.angles(token, _NEVER_IN_A_TYPE) if self.sign(token, "<") else None
+            token = closed or self.tokens.after(token)
+        return token
+--- new
+            token = self.tokens.after(token)
+        return token
+--- end
+
+=== rust: a comma between types does not end a field
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+            closed = self.angles(token, _NEVER_IN_A_TYPE) if self.sign(token, "<") else None
+            token = closed or self.tokens.after(token)
+        return min(token + 1, end)
+--- new
+            token = self.tokens.after(token)
+        return min(token + 1, end)
+--- end
+
+=== rust: a function that makes a macro is one
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_macro_written_in_code_is_called_as_code_calls_it
+--- old
+                kind, mark = "macro", "!"
+--- new
+                pass
+--- end
+
+=== rust: a derive has the name that code writes
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_macro_written_in_code_is_called_as_code_calls_it
+--- old
+                self._name(owner, opens + 3, "macro")
+--- new
+                pass
+--- end
+
+=== rust: the members of a type are named after it
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_is_in_an_inline_module_is_named_after_it
+--- old
+                held = [*owner, name] if ".".join([*owner, name]) in self._seen else [name]
+--- new
+                held = [*owner, name]
+--- end
+
+=== rust: what is implemented for any type belongs to none
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_is_implemented_belongs_to_its_type
+--- old
+        return None if plain and word in generic else word
+--- new
+        return word
+--- end
+
+=== rust: a type without a name has no members
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_is_implemented_belongs_to_its_type
+--- old
+        if self.kinds[token] != NAME or word in _KEYWORDS or self.sign(token + 1, "!", "("):
+--- new
+        if self.kinds[token] != NAME or word in _KEYWORDS:
+--- end
+
+=== rust: the type comes after for
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_is_implemented_belongs_to_its_type
+--- old
+                start = at + 1
+            closed
+--- new
+                pass
+            closed
+--- end
+
+=== rust: for with types of its own is no for
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_is_implemented_belongs_to_its_type
+--- old
+            if self.is_name(at, "for") and not self.sign(at + 1, "<"):
+                start
+--- new
+            if self.is_name(at, "for"):
+                start
+--- end
+
+=== rust: code for tests alone is told apart
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_only_tests_use_is_told_apart
+--- old
+            self._in_tests[first:stop] = [True] * (stop - first)
+--- new
+            pass
+--- end
+
+=== rust: code for all but the tests is not for them
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_only_tests_use_is_told_apart
+--- old
+self.is_name(at, "test") and not self.is_name(at - 2, "not") for at in words
+--- new
+self.is_name(at, "test") for at in words
+--- end
+
+=== rust: a mark inside a file is about all of it
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_only_tests_use_is_told_apart
+--- old
+            if inner:
+
+--- new
+            if False:
+
+--- end
+
+=== rust: a test is told by the last word of its mark
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_tests_are_counted_by_their_marks
+--- old
+            while self.sign(last + 1, "::"):
+                last += 2
+--- new
+            pass
+--- end
+
+=== rust: a module may say where its file is
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_modules_are_found_where_the_compiler_looks
+--- old
+                path = self._path_marked(token)
+--- new
+                path = None
+--- end
+
+=== rust: self in a list is what stands before the list
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_imports_are_read_with_what_they_take
+--- old
+                if name != "self" or not path:
+--- new
+                if True:
+--- end
+
+=== rust: what is taken is no use of a name
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+        self._aside.update(range(token, end))
+--- new
+        pass
+--- end
+
+=== rust: let declares names
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+                self._let(token)
+--- new
+                pass
+--- end
+
+=== rust: a name holds from the end of its let
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_from_outside_is_used
+--- old
+        self._bind(token + 1, stop, at, self._end_around(token))
+--- new
+        self._bind(token + 1, stop, token, self._end_around(token))
+--- end
+
+=== rust: a loop declares names
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+                    self._bind(token + 1, at, at, self._end_around(token))
+--- new
+                    pass
+--- end
+
+=== rust: an arm declares names
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+                self._match(token)
+--- new
+                pass
+--- end
+
+=== rust: a closure declares names
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+                self._closure(token)
+--- new
+                pass
+--- end
+
+=== rust: what a closure takes holds in it alone
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_from_outside_is_used
+--- old
+            if self.sign(ends, ",", ";"):
+                break
+--- new
+            pass
+--- end
+
+=== rust: a function declares what it takes
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+            self._arguments(at + 1, self.tokens.closing[at], self._end_of_item(at))
+--- new
+            pass
+--- end
+
+=== rust: a type that a declaration takes is its own
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_type_that_a_declaration_takes_is_no_other
+--- old
+                self.scopes.add(self.word(name), token, last)
+--- new
+                pass
+--- end
+
+=== rust: a key is no name of the file's
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+                if self.sign(token + 1, ":"):
+                    continue
+--- new
+                pass
+--- end
+
+=== rust: what a macro stands for is no name
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+            if self.sign(token - 1, "$"):
+                continue
+--- new
+            pass
+--- end
+
+=== rust: a mark's own words are no names
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_that_a_function_declares_is_not_one_from_outside
+--- old
+                    and not self.sign(inner - 1, "::", ".")
+                ):
+                    self._aside.add(inner)
+--- new
+                    and not self.sign(inner - 1, "::", ".")
+                ):
+                    pass
+--- end
+
+=== rust: a mark may name code in a text
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_name_from_outside_is_used
+--- old
+                        self._read(inner, parts[0])
+--- new
+                        pass
+--- end
+
+=== rust: a mark of docs names no code
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_paths_are_read_with_the_line_where_each_is_first
+--- old
+                if self.kinds[inner] == TEXT and not silent:
+--- new
+                if self.kinds[inner] == TEXT:
+--- end
+
+=== rust: a file that a tool wrote is left out
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_file_that_nobody_wrote_is_left_out
+--- old
+        raise LeftOut("generated")
+--- new
+        pass
+--- end
+
+=== rust: a module may say that it generates
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_a_module_says_it_does_does_not_leave_it_out
+--- old
+_generated(_ABOUT_THE_MODULE.sub("", text[: tokens.starts[0]]))
+--- new
+_generated(text[: tokens.starts[0]])
+--- end
+
+=== rust: what is nested too deeply is refused
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_file_that_is_not_rust_says_why
+--- old
+    except RecursionError:
+        raise Unreadable("line 1: nested too deeply") from None
+
+
+# Names
+--- new
+    except ZeroDivisionError:
+        raise Unreadable("line 1: nested too deeply") from None
+
+
+# Names
+--- end
+
+=== rust: the files in a folder of tests are tests
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_a_test_is_told_by_its_name_or_its_folder
+--- old
+    return "tests" in folders or bool
+--- new
+    return bool
+--- end
+
+=== rust: a manifest that is not read says nothing
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust.py
+expect: FAILED tests/test_rust.py::test_what_a_crate_says_of_itself
+--- old
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError, RecursionError):
+        return {}
+--- new
+    except ZeroDivisionError:
+        return {}
+--- end
+
+=== rust: the files below a module are in its folder
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_modules_of_a_program_are_found_beside_it
+--- old
+            below = folder if heads or name.endswith("/mod.rs") else name.removesuffix(".rs")
+--- new
+            below = folder
+--- end
+
+=== rust: what is below an inline module is in its folder
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_modules_of_a_program_are_found_beside_it
+--- old
+                    start = posixpath.join(below, *inline)
+                    options
+--- new
+                    start = below
+                    options
+--- end
+
+=== rust: a module that names itself is not followed again
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_modules_that_go_in_a_ring_come_to_an_end
+--- old
+            if (number, path) in self.modules or name in above:
+--- new
+            if (number, path) in self.modules or len(above) > 8:
+--- end
+
+=== rust: a file that no mod names has its place
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_file_that_no_mod_names_has_the_place_that_its_path_says
+--- old
+            if (library[0], path) not in self.modules:
+--- new
+            if False:
+--- end
+
+=== rust: super is the module above
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_path_leads_to_the_file_that_defines_its_name
+--- old
+                    inside = inside[:-1]
+--- new
+                    pass
+--- end
+
+=== rust: nothing is above the top of a crate
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_name_that_is_not_that_file_s_makes_no_dependent
+--- old
+                    if not inside:
+                        return None, []
+--- new
+                    pass
+--- end
+
+=== rust: the first edition starts from the top
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_path_leads_to_the_file_that_defines_its_name
+--- old
+            found = self._module_in((number, ()), word)
+--- new
+            pass
+--- end
+
+=== rust: a module may be taken under another name
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_path_leads_to_the_file_that_defines_its_name
+--- old
+            return self.module_at(module, taken[0])
+--- new
+            return None
+--- end
+
+=== rust: a module gives on what it takes all of
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_path_leads_to_the_file_that_defines_its_name
+--- old
+                gives[module] |= gives[target]
+--- new
+                pass
+--- end
+
+=== rust: a module's own name is not the one that it takes with all
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_name_that_is_not_that_file_s_makes_no_dependent
+--- old
+        gives = self._gives_of[target] - self.own[module] - set(self.named[module])
+--- new
+        gives = self._gives_of[target]
+--- end
+
+=== rust: what is private is given to the modules inside
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_path_leads_to_the_file_that_defines_its_name
+--- old
+        given_names = gives if public else gives & self._wanted_of(module)
+--- new
+        given_names = gives if public else set()
+--- end
+
+=== rust: a program knows its library by name
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_tests_and_programs_of_a_crate_know_it_by_its_name
+--- old
+            return self.libraries.get(root.folder)
+        where
+--- new
+            pass
+        where
+--- end
+
+=== rust: the workspace says where a crate is
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_crate_of_the_repository_is_reached_where_a_manifest_says_so
+--- old
+            where = self.cargo[folder]["workspace"].get(name) if folder is not None else None
+--- new
+            where = None
+--- end
+
+=== rust: a workspace may take a crate from a folder
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_crate_of_the_repository_is_reached_where_a_manifest_says_so
+--- old
+            where = patched.get("needs", {}).get(name)
+--- new
+            pass
+--- end
+
+=== rust: a crate that no manifest places is another's
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_a_crate_of_the_repository_is_reached_where_a_manifest_says_so
+--- old
+        if where is None or folder is None:
+            return None
+--- new
+        if where is None or folder is None:
+            where, folder = "money", ""
+--- end
+
+=== rust: a macro needs no import in its crate
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_macros_of_a_crate_need_no_import
+--- old
+        for file in files:
+            return [(self.places[file][0], called)]
+--- new
+        pass
+--- end
+
+=== rust: two macros of one name say nothing
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_macros_of_a_crate_need_no_import
+--- old
+        if name in files or len(files) > 1:
+--- new
+        if name in files:
+--- end
+
+=== rust: the macros of another crate may be taken all at once
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_macros_of_a_crate_need_no_import
+--- old
+            if path == ["", alias]:
+--- new
+            if False:
+--- end
+
+=== rust: a macro is where it is written
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_macros_of_a_crate_need_no_import
+--- old
+                found += [(self.exported.get((module, name), module), name) for name in names]
+--- new
+                found += [(module, name) for name in names]
+--- end
+
+=== rust: the variants of an enum may all be taken
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_variants_of_an_enum_may_all_be_taken
+--- old
+                if taken is not None:
+                    self._add(name, held, line, [taken], written, [], by_tests)
+--- new
+                pass
+--- end
+
+=== rust: what tests use of all that a file takes is theirs
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_the_tests_and_programs_of_a_crate_know_it_by_its_name
+--- old
+            self._add(name, target, line, in_tests, written, [], True)
+--- new
+            pass
+--- end
+
+=== rust: what an inline module gives has the file's name
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_what_an_inline_module_gives_is_found_by_the_file_s_own_name
+--- old
+                found.append(alias)
+
+--- new
+                pass
+
+--- end
+
+=== rust: all that an inline module gives has the file's name
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_what_an_inline_module_gives_is_found_by_the_file_s_own_name
+--- old
+                if held.startswith(start) and "." not in held.removeprefix(start)
+--- new
+                if False
+--- end
+
+=== rust: what is reached in an inline module is the file's
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_what_an_inline_module_gives_is_found_by_the_file_s_own_name
+--- old
+                names = [*names, scope.partition(".")[0]]
+--- new
+                pass
+--- end
+
+=== the atlas knows a crate by its own name
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_docs_name_a_definition_with_the_signs_of_the_language
+--- old
+        return written in tails(module)
+--- new
+        return False
+--- end
+
+=== the atlas tells the tests beside the code apart
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_tests_beside_the_code_are_told_apart
+--- old
+                    uses.update(self.code[edge.importer].get("tests use", ()))
+--- new
+                    pass
+--- end
+
+=== rust names: a crate is called as its manifest says
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_a_crate_is_called_as_its_manifest_says
+--- old
+reader.prefixes(path) | reader.called(root, path, before_source)
+--- new
+reader.prefixes(path)
+--- end
+
+=== rust names: a crate that is given on whole may hold what went
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_what_a_macro_or_a_crate_may_give_is_not_called_gone
+--- old
+    made: set[str] = set(_GIVEN_ON.findall(text))
+--- new
+    made: set[str] = set()
+--- end
+
+=== rust names: a file that a build writes may hold what went
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_what_a_macro_or_a_crate_may_give_is_not_called_gone
+--- old
+    made.update("".join(found.split()) for found in _INCLUDED.findall(text))
+--- new
+    pass
+--- end
+
+=== rust names: a derive may make what went
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_what_a_macro_or_a_crate_may_give_is_not_called_gone
+--- old
+        made.update(f"@{mark} {name}" for name in _MARKED.findall(after)[:1])
+--- new
+        pass
+--- end
+
+=== rust names: the derives of the language make no names
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_what_a_macro_or_a_crate_may_give_is_not_called_gone
+--- old
+            if _DERIVES_NOTHING.issuperset(_DERIVED.findall(derived)):
+                continue
+--- new
+            pass
+--- end
+
+=== rust names: the marks of the language make no names
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_what_a_macro_or_a_crate_may_give_is_not_called_gone
+--- old
+        elif mark in _MAKES_NOTHING:
+            continue
+--- new
+        elif False:
+            continue
+--- end
+
+=== rust names: a macro may make what went
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_what_a_macro_or_a_crate_may_give_is_not_called_gone
+--- old
+            made.update(f"@{macro}! {word}" for word in words if word not in _KEYWORDS)
+--- new
+            pass
+--- end
+
+=== rust names: the macros of the language make no names
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_what_a_macro_or_a_crate_may_give_is_not_called_gone
+--- old
+        if macro not in _CALLS_NOTHING:
+--- new
+        if True:
+--- end
+
+=== names: a macro may be called with any bracket
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_names.py
+expect: FAILED tests/test_rust_names.py::test_what_the_code_no_longer_defines_is_reported
+--- old
+    elif text.endswith(("]", "}")) and (called := _CALLED.match(text)):
+--- new
+    elif False:
+--- end
+
+=== kotlin: a text that is never closed is refused
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_file_that_is_not_kotlin_says_why
+--- old
+            raise tokens.unreadable(at, "a quote is never closed")
+--- new
+            return end
+--- end
+
+=== kotlin: a text may ask for more than one sign before its code
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_code_inside_a_text_is_read_and_its_quotes_are_told_apart
+--- old
+    dollars, quote = opening.group(1) or "$", opening.group(2)
+--- new
+    dollars, quote = "$", opening.group(2)
+--- end
+
+=== kotlin: quotes may end a text of three quotes
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_code_inside_a_text_is_read_and_its_quotes_are_told_apart
+--- old
+            while raw and text.startswith('"', end + 3):
+                end += 1
+--- new
+            pass
+--- end
+
+=== kotlin: the names in a text are read
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_code_inside_a_text_is_read_and_its_quotes_are_told_apart
+--- old
+        tokens.add(NAME, name.group(), end, name.end())
+--- new
+        pass
+--- end
+
+=== kotlin: the code in a text is read
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_code_inside_a_text_is_read_and_its_quotes_are_told_apart
+--- old
+            end = tokens.held(end - 1, end + 1, "${")
+--- new
+            end = text.index("}", end) + 1
+--- end
+
+=== kotlin: a value goes on after a sign
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_from_outside_is_used
+--- old
+        if self.kinds[before] == SIGN and self.words[before] not in _ENDS_A_VALUE:
+            return False
+--- new
+        pass
+--- end
+
+=== kotlin: a value goes on over a line that starts with a sign
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+        if self.sign(token, ".", "?.", "?:", ":", "&&", "||", "{", "=", ",", "->", ")", "::"):
+            return False
+--- new
+        return False
+--- end
+
+=== kotlin: a script holds statements
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_script_may_hold_statements
+--- old
+                elif self.script and not owner:
+--- new
+                elif False:
+--- end
+
+=== kotlin: a file holds no statements
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_file_that_is_not_kotlin_says_why
+--- old
+                    raise self.not_read(after)
+                continue
+--- new
+                    token = self.tokens.after(token)
+                continue
+--- end
+
+=== kotlin: a name in words is no definition
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+        if _WORD.fullmatch(word) and (word
+--- new
+        if (word
+--- end
+
+=== kotlin: one function in a class is an interface
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+            token, word, after = after, "interface", after + 1
+--- new
+            pass
+--- end
+
+=== kotlin: what is in a companion is the class's
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_members_are_named_after_their_class
+--- old
+            # What a companion holds is written after the class.
+            name = owner
+--- new
+            pass
+--- end
+
+=== kotlin: what a class takes may be its property
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_members_are_named_after_their_class
+--- old
+                if held:
+                    self._name(name, param, "property")
+--- new
+                pass
+--- end
+
+=== kotlin: only what is val or var is a property
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_members_are_named_after_their_class
+--- old
+                if held:
+                    self._name(name
+--- new
+                if True:
+                    self._name(name
+--- end
+
+=== kotlin: what a class extends may take values
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_what_only_a_file_or_a_project_sees_is_noted
+--- old
+                closed = self.angles(at, _NEVER_IN_A_TYPE) if self.sign(at, "<") else None
+                at = closed or self.tokens.after(at)
+        elif
+--- new
+                at += 1
+                closed = None
+        elif
+--- end
+
+=== kotlin: a class may leave its work to a block
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_what_only_a_file_or_a_project_sees_is_noted
+--- old
+        if self.sign(at, "{") and self.sign(self.tokens.after(at), "{", ","):
+            at = self.tokens.after(at)
+--- new
+        pass
+--- end
+
+=== kotlin: the entries of an enum are its own
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_the_entries_of_an_enum_come_before_its_members
+--- old
+            inside = self._entries(inside, last, name)
+--- new
+            pass
+--- end
+
+=== kotlin: an entry may have a body
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_the_entries_of_an_enum_come_before_its_members
+--- old
+                self._items(at + 1, self.tokens.closing[at], name)
+
+--- new
+                pass
+
+--- end
+
+=== kotlin: entries stand between commas
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_file_that_is_not_kotlin_says_why
+--- old
+            elif at < end and not self.sign(at, ";"):
+                raise self.not_read(at)
+--- new
+            elif False:
+                pass
+--- end
+
+=== kotlin: a function may extend a function
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+                found, at = None, closes + 1
+                continue
+--- new
+                break
+--- end
+
+=== kotlin: what an extension extends is noted
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+            if extended not in held:
+                held.append(extended)
+--- new
+            pass
+--- end
+
+=== kotlin: a function takes something
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_file_that_is_not_kotlin_says_why
+--- old
+        if not self.sign(takes, "("):
+            raise self.not_read(takes)
+--- new
+        pass
+--- end
+
+=== kotlin: a comma between types ends nothing that is taken
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_from_outside_is_used
+--- old
+                closed = self.angles(at, _NEVER_IN_A_TYPE) if self.sign(at, "<") else None
+                at = closed or self.tokens.after(at)
+            at += 1
+
+    def _named
+--- new
+                at = self.tokens.after(at)
+            at += 1
+
+    def _named
+--- end
+
+=== kotlin: what the actual code of a system defines is told apart
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_each_kind_of_declaration_at_the_top_is_a_definition
+--- old
+                self.defines[first] = (name, f"actual {kind}", line)
+--- new
+                pass
+--- end
+
+=== kotlin: only a class of the file's own is private to it
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_what_only_a_file_or_a_project_sees_is_noted
+--- old
+        if not owner:
+            names
+--- new
+        if True:
+            names
+--- end
+
+=== kotlin: a mark makes a test
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_tests_are_counted_by_their_marks
+--- old
+                self.tests += self.sign(at - 1, "@", ".")
+--- new
+                self.tests += 1
+--- end
+
+=== kotlin: types hold where they are taken
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_type_that_a_declaration_takes_is_no_other
+--- old
+                    self.scopes.add(self.word(at), opens, last)
+--- new
+                    pass
+--- end
+
+=== kotlin: the types of a class hold in it alone
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_type_that_a_declaration_takes_is_no_other
+--- old
+            self._types_taken[types] = (*self._types_taken[types][:2], last)
+--- new
+            pass
+--- end
+
+=== kotlin: the types of a function hold in it alone
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_type_that_a_declaration_takes_is_no_other
+--- old
+            self._types_taken[number] = (opens, closes, last)
+--- new
+            self._types_taken[number] = (opens, closes, 0)
+--- end
+
+=== kotlin: a loop declares names
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+                self._loop(token + 1)
+--- new
+                pass
+--- end
+
+=== kotlin: what is caught has a name
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+                    self._holds(token + 1, body)
+--- new
+                    pass
+--- end
+
+=== kotlin: a function in a function takes names
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+                self._inner_function(token)
+--- new
+                pass
+--- end
+
+=== kotlin: what when is of may have a name
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+            last = self.tokens.closing.get(body, last)
+--- new
+            pass
+--- end
+
+=== kotlin: a value may read the name it is given
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_from_outside_is_used
+--- old
+            self._declare(name, min(first, last), last)
+--- new
+            self._declare(name, token, last)
+--- end
+
+=== kotlin: a lambda declares names
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+            self._declare(name, at, self.tokens.closing[opens])
+--- new
+            pass
+--- end
+
+=== kotlin: a branch of when is no lambda
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_from_outside_is_used
+--- old
+        if self.sign(before, ")") and self.is_name(self.tokens.opening[before] - 1, "when"):
+            return
+--- new
+        pass
+--- end
+
+=== kotlin: what a function takes by name is no use
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+            if self.sign(token + 1, "=") and self.sign(token - 1, "(", ","):
+--- new
+            if False:
+--- end
+
+=== kotlin: a label is no name
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+            if self.sign(token + 1, "@") and self.tokens.touches(token + 1):
+                continue
+--- new
+            pass
+--- end
+
+=== kotlin: what is returned to is no name
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+self.sign(token + 1, ":") or self.is_name(token - 2, *_LABELLED)
+--- new
+self.sign(token + 1, ":")
+--- end
+
+=== kotlin: a name after two colons may be a member
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+            if self.sign(token - 1, ".", "?.") or self._member_after_colons(token):
+--- new
+            if self.sign(token - 1, ".", "?."):
+--- end
+
+=== kotlin: a name after two colons alone is no member
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_from_outside_is_used
+--- old
+        return self.sign(token - 1, "::") and (
+--- new
+        return self.sign(token - 1, "::") or (
+--- end
+
+=== kotlin: a member of a class is no name from outside
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_name_that_is_declared_near_is_not_one_from_outside
+--- old
+                self.scopes.add(parts[-1], started, last, True)
+--- new
+                pass
+--- end
+
+=== kotlin: a file that a tool wrote is left out
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_file_that_nobody_wrote_is_left_out
+--- old
+        raise LeftOut("generated")
+--- new
+        pass
+--- end
+
+=== kotlin: what is nested too deeply is refused
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_file_that_is_not_kotlin_says_why
+--- old
+    except RecursionError:
+--- new
+    except ZeroDivisionError:
+--- end
+
+=== kotlin: a test is told by its folder
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_test_is_told_by_its_name_or_its_folder
+--- old
+    return any(map(_TEST_FOLDER.fullmatch, folders)) or bool
+--- new
+    return bool
+--- end
+
+=== kotlin: what is private to a file is not another's
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_what_is_private_to_a_file_is_not_taken_from_it
+--- old
+                elif parts[0] not in private and name
+--- new
+                elif name
+--- end
+
+=== kotlin: a project sees its own first
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_a_name_of_two_projects_is_the_one_of_its_own
+--- old
+            return near
+        return far
+--- new
+            return near + far
+        return far
+--- end
+
+=== kotlin: two projects of one name say nothing
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_a_name_of_two_projects_is_the_one_of_its_own
+--- old
+        if near or len({self.projects[held] for held in far}) > 1:
+--- new
+        if near:
+--- end
+
+=== kotlin: what is internal is another project's own
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_what_is_internal_to_a_project_is_seen_in_another_only_by_name
+--- old
+if asked or name not in self.entries[held]["internal"]]
+--- new
+if True]
+--- end
+
+=== kotlin: what is asked for by name is seen
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_what_is_internal_to_a_project_is_seen_in_another_only_by_name
+--- old
+self._defined(user, package, path[end], asked=True):
+--- new
+self._defined(user, package, path[end]):
+--- end
+
+=== kotlin: what a class inherits hides what a package has
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_a_name_that_is_not_that_file_s_makes_no_dependent
+--- old
+                found |= self.members.get(name, set())
+--- new
+                pass
+--- end
+
+=== kotlin: what a class inherits comes from further up too
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_what_a_class_has_from_a_class_of_another_file_is_its_own
+--- old
+                waiting += self.supers.get(name, ())
+--- new
+                pass
+--- end
+
+=== kotlin: an import hides what a package has
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_a_name_that_is_not_that_file_s_makes_no_dependent
+--- old
+        hidden = self._inherited(held) | taken | own
+--- new
+        hidden = self._inherited(held) | own
+--- end
+
+=== kotlin: a file's own names hide those of its package
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_a_name_that_is_not_that_file_s_makes_no_dependent
+--- old
+        hidden = self._inherited(held) | taken | own
+--- new
+        hidden = self._inherited(held) | taken
+--- end
+
+=== kotlin: a member may stand after a dot
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_an_extension_is_used_after_a_dot
+--- old
+            if extended and name not in self._any_member:
+--- new
+            if extended:
+--- end
+
+=== kotlin: only an extension stands after a dot
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_a_name_that_is_not_that_file_s_makes_no_dependent
+--- old
+            if extended and name not in self._any_member:
+--- new
+            if name not in self._any_member:
+--- end
+
+=== kotlin: a common name after a dot says nothing
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_an_extension_that_a_value_may_have_itself_says_nothing_without_an_import
+--- old
+ or name in hidden or name in _COMMON:
+--- new
+ or name in hidden:
+--- end
+
+=== the atlas says when a name is seen without an import
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_a_name_comes_from_the_file_of_its_package_that_defines_it
+--- old
+                        how = f"uses {owner} without an import"
+--- new
+                        pass
+--- end
+
+=== the atlas says what is seen of a file without an import
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_tests_that_cover_a_file_or_a_name_are_counted
+--- old
+                what = f"uses {spoken(edge.names[:3], 'and')} without an import"
+--- new
+                pass
+--- end
+
+=== the atlas knows an extension by what it extends
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
+expect: FAILED tests/test_kotlin_atlas.py::test_docs_name_a_definition_by_its_package_or_what_it_extends
+--- old
+        if written in self.code[file].get("receivers", {}).get(definition.qualname, ()):
+            return True
+--- new
+        pass
+--- end
+
+=== kotlin names: an extension went from what it extends
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_names.py
+expect: FAILED tests/test_kotlin_names.py::test_what_the_code_no_longer_defines_is_reported
+--- old
+        found.update(((held, name), False) for held in extended)
+--- new
+        pass
+--- end
+
+=== kotlin names: a package is called as its files say
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_names.py
+expect: FAILED tests/test_kotlin_names.py::test_what_can_come_before_a_name
+--- old
+    return tails(found.group(1).replace("`", "").split(".")) if found else frozenset()
+--- new
+    return frozenset()
+--- end
+
+=== kotlin names: a build may make what went
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_names.py
+expect: FAILED tests/test_kotlin_names.py::test_what_a_build_may_make_is_not_called_gone
+--- old
+        for name in _MARKED.findall(after)[:1]
+--- new
+        for name in ()
+--- end
+
+=== kotlin names: the marks of the language make no names
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_names.py
+expect: FAILED tests/test_kotlin_names.py::test_what_a_build_may_make_is_not_called_gone
+--- old
+        if mark.rpartition(".")[2] not in _MAKES_NOTHING
+--- new
+        if True
+--- end
+
+=== rust: a `use` of nothing leads nowhere
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_what_no_compiler_takes_leads_nowhere
+--- old
+        if not path:
+
+--- new
+        if False:
+
+--- end
+
+=== rust: a path that starts from a type leads nowhere
+file: src/atlasx/rust.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_rust_atlas.py
+expect: FAILED tests/test_rust_atlas.py::test_what_no_compiler_takes_leads_nowhere
+--- old
+        return module if module in self.modules else None
+--- new
+        return module
+--- end
+
+=== go: a line ends a statement only after some words
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+            return self.words[before] not in _GOES_ON
+--- new
+            return True
+--- end
+
+=== go: a line may end after a bracket
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+        return self.kinds[before] in (TEXT, VALUE) or self.sign(before, *_ENDS_A_LINE)
+--- new
+        return self.kinds[before] in (TEXT, VALUE)
+--- end
+
+=== go: two declarations need an end between them
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_what_is_not_read_is_refused_with_its_line
+--- old
+            if token < end and not self._ends(token):
+                raise self.not_read(token)
+--- new
+            pass
+--- end
+
+=== go: a blank name defines nothing
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+        if self.words[token] != "_":
+            self.define
+--- new
+        if True:
+            self.define
+--- end
+
+=== go: init is not a name
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+        if not owner and word == "init":
+--- new
+        if False:
+--- end
+
+=== go: the length of an array is no type parameter
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+            return self.sign(self.tokens.closing[token] - 1, ",") or self.is_name(
+--- new
+            return True or self.is_name(
+--- end
+
+=== go: a receiver may stand in brackets
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+            while self.sign(at, ",", ")"):
+--- new
+            while self.sign(at, ","):
+--- end
+
+=== go: a receiver may have types
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+            if self.sign(at, "]"):
+                at = self.tokens.opening[at] - 1
+            if self.kinds[at] != NAME:
+                raise
+--- new
+            if self.kinds[at] != NAME:
+                raise
+--- end
+
+=== go: an embedded type names its field
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+            elif self._embedded(at, stop):
+--- new
+            elif False:
+--- end
+
+=== go: a result may be a struct
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+            if self.is_name(at, "struct", "interface") and self.sign(at + 1, "{"):
+                at += 1
+            at = self.tokens.after(at)
+        return at
+--- new
+            at = self.tokens.after(at)
+        return at
+--- end
+
+=== go: a name does not hold where its own value is read
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        at = self._ends_at[token]
+
+--- new
+        at = token - 1
+
+--- end
+
+=== go: what the head of an if declares holds in each else
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        if not self.is_name(closes + 1, "else"):
+--- new
+        if True:
+--- end
+
+=== go: what a case receives holds in that case
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        elif first in self._cases:
+--- new
+        elif False:
+--- end
+
+=== go: what a case receives ends at the next
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+                self._cases[token] = colon[token], cases[after]
+--- new
+                self._cases[token] = colon[token], self.tokens.count
+--- end
+
+=== go: a list of types names nothing
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        for start in (*named, *(single if named else ())):
+--- new
+        for start in (*named, *single):
+--- end
+
+=== go: names before one type are all names
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        for start in (*named, *(single if named else ())):
+--- new
+        for start in named:
+--- end
+
+=== go: named results are the function's own
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        if self.sign(at, "("):
+            heads.append(at)
+        opens
+--- new
+        opens
+--- end
+
+=== go: a method of an interface has its own names
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_what_a_method_of_an_interface_takes_is_its_own
+--- old
+        for token in self._signatures:
+            self._function_head(token - 1)
+--- new
+--- end
+
+=== go: the fields of a struct without a name are no uses
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+            elif self.is_name(token, "struct", "interface") and self.sign(token + 1, "{"):
+                self._nameless
+--- new
+            elif False:
+                self._nameless
+--- end
+
+=== go: fields may be split by a sign
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+            at += self.sign(at, ";")
+            stop
+--- new
+            stop
+--- end
+
+=== go: a var in a function is its own
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+            elif self.is_name(token, "var", "const", "type") and self._around_each[token] in (
+--- new
+            elif False and self._around_each[token] in (
+--- end
+
+=== go: a label is no name
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+            return self.tokens.fresh(token) and not self.sign(token - 1, ",")
+--- new
+            return False
+--- end
+
+=== go: a case may go on in the next line
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+            return self.tokens.fresh(token) and not self.sign(token - 1, ",")
+--- new
+            return self.tokens.fresh(token)
+--- end
+
+=== go: what a break goes to is no name
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+self.is_name(token - 1, "goto", "break", "continue")
+--- new
+False
+--- end
+
+=== go: the keys of a map are values
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_name_before_a_colon_is_a_field_or_a_key
+--- old
+        if held is not None and held[0] > 0:
+--- new
+        if False:
+--- end
+
+=== go: a value in a list may leave out its type
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_name_before_a_colon_is_a_field_or_a_key
+--- old
+            held = (held[0] - 1, held[1]) if held is not None else None
+--- new
+            pass
+--- end
+
+=== go: a field is noted with its type
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_name_before_a_colon_is_a_field_or_a_key
+--- old
+        if held is not None and not held[0] and held[1]:
+--- new
+        if False:
+--- end
+
+=== go: a field's type may be of a package
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_name_before_a_colon_is_a_field_or_a_key
+--- old
+            if self.sign(at - 1, ".") and self.kinds[at - 2] == NAME:
+                at -= 2
+
+--- new
+            if False:
+                at -= 2
+
+--- end
+
+=== go: a type may take types where a value is made
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_name_before_a_colon_is_a_field_or_a_key
+--- old
+        if self.sign(at, "]") and self.kinds[self.tokens.opening[at] - 1] == NAME:
+--- new
+        if False:
+--- end
+
+=== go: a list may hold structs without a name
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_name_before_a_colon_is_a_field_or_a_key
+--- old
+        if self.sign(at, "}"):
+            at
+--- new
+        if False:
+            at
+--- end
+
+=== go: TestMain is no test
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_what_the_go_command_runs_as_a_test_is_counted
+--- old
+Test(?!Main$)
+--- new
+Test
+--- end
+
+=== go: Testing is no test
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_what_the_go_command_runs_as_a_test_is_counted
+--- old
+(?![a-z])
+--- new
+--- end
+
+=== go: only a file of tests has tests
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_what_the_go_command_runs_as_a_test_is_counted
+--- old
+self.tests += self.tested and
+--- new
+self.tests += 
+--- end
+
+=== go: a generated file is left out
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_code_that_nobody_wrote_here_is_left_out
+--- old
+    if _generated(text[: tokens.starts[0]]):
+--- new
+    if False:
+--- end
+
+=== go: what says so further down is not generated
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_code_that_nobody_wrote_here_is_left_out
+--- old
+    if _generated(text[: tokens.starts[0]]):
+--- new
+    if _generated(text):
+--- end
+
+=== go: vendored code is not the repository's
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_code_that_nobody_wrote_here_is_left_out
+--- old
+    if not _is_built(path):
+--- new
+    if False:
+--- end
+
+=== go: the atlas leaves out vendored code
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_code_that_nobody_wrote_here_is_left_out
+--- old
+== "go.mod") and _is_built(path)
+--- new
+== "go.mod")
+--- end
+
+=== go: a package is taken by the name it has here
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_name_comes_from_the_file_of_its_package_that_defines_it
+--- old
+before = f"{alias or self.names[folder]}."
+--- new
+before = f"{self.names[folder]}."
+--- end
+
+=== go: everything of a package may be taken
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_name_comes_from_the_file_of_its_package_that_defines_it
+--- old
+            if alias == ".":
+--- new
+            if False:
+--- end
+
+=== go: a package is one of its folder
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_name_that_is_not_that_package_s_makes_no_dependent
+--- old
+        own = self.packages[posixpath.dirname(user), held["package"]]
+--- new
+        own = self.packages[posixpath.dirname(user), held["package"].removesuffix("_test")]
+--- end
+
+=== go: a file's own names come before those it takes whole
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_name_that_is_not_that_package_s_makes_no_dependent
+--- old
+for name in plain - set(own.files) if
+--- new
+for name in plain if
+--- end
+
+=== go: a type's methods may be in another file
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_method_may_stand_in_another_file_than_its_type
+--- old
+                if not methods.isdisjoint(uses):
+                    files.add(file)
+--- new
+                pass
+--- end
+
+=== go: a file of methods is used by who calls one
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_method_may_stand_in_another_file_than_its_type
+--- old
+                if not methods.isdisjoint(uses):
+--- new
+                if True:
+--- end
+
+=== go: the key of a map that has a name is a value
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_field_named_in_a_value_is_no_other_name
+--- old
+            if own.holds_a_map(name):
+--- new
+            if False:
+--- end
+
+=== go: the field of a struct is no value
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_field_named_in_a_value_is_no_other_name
+--- old
+        return self.kinds.get(name) == "type"
+--- new
+        return True
+--- end
+
+=== go: the key of a map of a package taken whole is a value
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_field_named_in_a_value_is_no_other_name
+--- old
+                    if name not in own.files and package.holds_a_map(name):
+--- new
+                    if False:
+--- end
+
+=== go: what a test defines is not seen outside its folder's tests
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_what_a_test_defines_is_seen_by_the_tests_of_its_folder
+--- old
+                if file != user and seen:
+--- new
+                if file != user:
+--- end
+
+=== go: a test sees what a test of its folder defines
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_what_a_test_defines_is_seen_by_the_tests_of_its_folder
+--- old
+ or posixpath.dirname(file) == folder
+--- new
+--- end
+
+=== go: a program beside a package does not name it
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_program_beside_a_package_does_not_name_it
+--- old
+(name != "main", names[name], name)
+--- new
+(names[name], name)
+--- end
+
+=== go: a module is its own where two have one name
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_two_modules_of_one_name_are_each_their_own
+--- old
+            folders = [folder for folder in folders if self._root_of(folder) == root]
+--- new
+            folders = folders[:1]
+--- end
+
+=== go: the nearest go.mod names a package
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_module_within_a_module_has_its_own_paths
+--- old
+        while folder not in self.roots:
+--- new
+        while folder:
+--- end
+
+=== go: an answer names a type's pointer without its signs
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_docs_name_a_method_as_go_writes_it
+--- old
+        text = without_pointer(text.strip().removeprefix("@"))
+--- new
+        text = text.strip().removeprefix("@")
+--- end
+
+=== names: a doc may write the pointer of a type
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_names.py
+expect: FAILED tests/test_go_names.py::test_what_the_code_no_longer_defines_is_reported
+--- old
+    text = without_pointer(span.strip().removeprefix("@"))
+--- new
+    text = span.strip().removeprefix("@")
+--- end
+
+=== atlas: only a pointer is written so
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_docs_name_a_method_as_go_writes_it
+--- old
+\(\*(\w+)\)\.")
+--- new
+\(\*?(\w+)\)\.")
+--- end
+
+=== atlas: main is no copy
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_main_is_where_a_program_starts_and_no_copy
+--- old
+        if name == "main" and
+--- new
+        if False and
+--- end
+
+=== atlas: a doc's name may end as a file does
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_member_may_be_called_as_the_files_of_another_language_end
+--- old
+                if "/" in as_path or not as_path.endswith(OR_A_MEMBER):
+--- new
+                if True:
+--- end
+
+=== atlas: a name asked for may end as a file does
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_atlas.py
+expect: FAILED tests/test_go_atlas.py::test_a_member_may_be_called_as_the_files_of_another_language_end
+--- old
+            if files or "/" in text or not text.endswith(OR_A_MEMBER):
+--- new
+            if True:
+--- end
+
+=== go names: the words of a command that writes code are not gone
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_names.py
+expect: FAILED tests/test_go_names.py::test_what_a_command_may_write_is_not_called_gone
+--- old
+        f"@generate {word}"
+
+--- new
+        f"@generate"
+
+--- end
+
+=== go names: a package may be called other than its folder
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_names.py
+expect: FAILED tests/test_go_names.py::test_what_the_code_no_longer_defines_is_reported
+--- old
+    return frozenset({found.group(1).removesuffix("_test")}) if found else frozenset()
+--- new
+    return frozenset()
+--- end
+
+=== go names: the name of a file comes before no name
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go_names.py
+expect: FAILED tests/test_go_names.py::test_what_can_come_before_a_name
+--- old
+return tails(path.split("/")[:-1])
+--- new
+return tails(path.split("/"))
+--- end
+
+=== go: a type may take a pointer
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_each_kind_of_declaration_is_a_definition
+--- old
+        if self.sign(after, "*", "("):
+--- new
+        if False:
+--- end
+
+=== go: a list in a head is not what the head does
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        return not self.sign(at - 1, "]")
+--- new
+        return True
+--- end
+
+=== go: a list may hold what a package gives
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        if self.sign(at - 1, "."):
+            at -= 2
+        while
+--- new
+        while
+--- end
+
+=== go: a list in a head may hold pointers
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        while self.sign(at - 1, "*"):
+            at -= 1
+        return not
+--- new
+        return not
+--- end
+
+=== go: a struct in a head may have a value
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+            return not self.is_name(self.tokens.opening[at] - 1, "struct", "interface")
+--- new
+            return True
+--- end
+
+=== go: a function in a head is not what the head does
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        if opens in self._blocks or self.is_name(at, "struct", "interface"):
+--- new
+        if self.is_name(at, "struct", "interface"):
+--- end
+
+=== go: a type in a head is not what the head does
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+        if opens in self._blocks or self.is_name(at, "struct", "interface"):
+--- new
+        if opens in self._blocks:
+--- end
+
+=== go: what the head of a statement declares holds in its block alone
+file: src/atlasx/go.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_go.py
+expect: FAILED tests/test_go.py::test_a_use_is_a_name_that_is_not_the_function_s_own
+--- old
+            last = self._blocks[self._heads[first]]
+--- new
+            pass
 --- end

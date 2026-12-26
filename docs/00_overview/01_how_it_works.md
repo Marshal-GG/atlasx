@@ -122,7 +122,8 @@ Each of these could look like a missing file without being one, so atlasx does n
 
 `atlasx check --since <rev>` also reports the functions, classes and settings that your code
 defined at `<rev>` and no longer defines, wherever a doc still names them in code, such as
-`` `refund()` ``. It reads Python, and [JavaScript and TypeScript](#javascript-and-typescript).
+`` `refund()` ``. It reads Python, [JavaScript and TypeScript](#javascript-and-typescript), and
+[other languages](../01_guide/04_languages.md).
 Without `--since`, atlasx checks paths only, as above.
 
 A check of every name a doc mentions could not tell a stale name from a word that was never code:
@@ -219,7 +220,7 @@ name, such as a guide to a framework's own `migrations`. Its paths are still che
 ## Pages and the code they describe
 
 A page can say which code it describes, and `atlasx check` then reports code that changed without it.
-[Pages and code](../01_guide/04_pages_and_code.md) says how.
+[Pages and code](../01_guide/05_pages_and_code.md) says how.
 
 ## The result
 

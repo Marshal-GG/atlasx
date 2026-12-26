@@ -8,13 +8,17 @@ answered, is the same for every language.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from atlasx.atlas import Settings
 
 
-HOLDS_NAMES = frozenset({"class", "enum", "interface", "namespace", "type"})
+HOLDS_NAMES = frozenset(
+    {"class", "enum", "extension", "interface", "mixin", "module", "namespace", "object"}
+    | {"protocol", "struct", "trait", "type", "union"}
+)
 """The kinds of definition that hold names of their own, written after them with a dot."""
 
 
@@ -25,6 +29,7 @@ class Edge:
     importer: str
     target: str
     line: int
+    """Where it is taken, or 0 when it is seen without an import, as in Kotlin's packages."""
     names: tuple[str, ...]
     """The names imported from [target], such as ``Tree`` in ``from pkg.core import Tree``;
     empty when the module itself is imported."""
@@ -36,6 +41,8 @@ class Edge:
     passes: tuple[tuple[str, str], ...]
     """``(name in [target], name in [importer])`` for each name that a file importing [importer]
     can take from it in turn, as from a package's ``__init__.py``."""
+    by_tests: bool = False
+    """Whether only the tests that a file of code holds take it, as Rust's often do."""
 
 
 class Reader(Protocol):
@@ -52,6 +59,17 @@ class Reader(Protocol):
     """What stands between the parts of a module's name: ``.`` in ``pkg.core``."""
     UNSEEN: str
     """What the reader cannot see of who imports what, said beside an answer."""
+    SIGNS: tuple[str, ...]
+    """What a doc may write between a name and what belongs to it, the language's own sign first:
+    ``::`` in ``Ledger::post``."""
+    TWICE: frozenset[str]
+    """The kinds of definition that are worth a look when two files have one of the same name."""
+    GIVING: str
+    """What a line holds, as a pattern of ``git grep``, that may define names which no file of the
+    repository has.  Asked only of a reader that is CAUTIOUS."""
+    FOLLOWED: bool
+    """Whether what takes a file's names from another file, which gives them on, depends on the
+    file too.  It is so where a package is imported by one file that gives on all the others."""
     CAUTIOUS: bool
     """Whether a name that went counts as still there while its word is anywhere in the
     repository but its docs.  It is for a reader that cannot see each way a name is made."""
@@ -67,11 +85,19 @@ class Reader(Protocol):
         None when that cannot be told: it cannot be read, or can supply any name."""
 
     def given_on(self, text: str) -> set[str]:
-        """The packages that [text], lines of code, gives on the whole of, whatever they hold.
+        """What in [text], the lines that GIVING finds and the three after each, may define names
+        which no file has: each package given on whole, and each mark from which a build makes
+        code, with a space and the name of what it marks.
         Asked only of a reader that is CAUTIOUS."""
 
     def prefixes(self, path: str) -> frozenset[str]:
-        """What a doc can write, with a dot, before a name the file [path] defines."""
+        """What a doc can write, with a dot, before a name the file [path] defines.  Where a
+        language has another sign than a dot, it is a dot here all the same."""
+
+    def called(self, root: Path, path: str, source: bytes) -> frozenset[str]:
+        """What else can come before a name of the file [path] under [root], whose bytes are
+        [source], when it is not in the path: the name of a package, as [source] or the package's
+        own file says it."""
 
     # The atlas
 

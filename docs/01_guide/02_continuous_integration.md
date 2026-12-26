@@ -52,7 +52,7 @@ compared. Pinned to a version too old for `--since`, the action stops with statu
 ### Pages
 
 `pages: true` compares with the code before the change in the same way, and needs the same history. It
-reports code that changed without [the page that describes it](04_pages_and_code.md), and code that no
+reports code that changed without [the page that describes it](05_pages_and_code.md), and code that no
 page describes; `pages-exclude` in the settings names code that needs none. A commit that says why its
 docs need no change shows as a notice.
 

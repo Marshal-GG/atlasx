@@ -31,7 +31,7 @@ from atlasx.check import (
 from atlasx.languages import READERS
 from atlasx.names import _name_in
 
-FORMAT = 3
+FORMAT = 4
 """The version of the index's layout.  An index of another version is read again from scratch."""
 
 SECTIONS = (*(reader.SECTION for reader in READERS), "docs")
@@ -51,6 +51,17 @@ COVERS = {
         "imports and the names used, by a scanner; and where tsconfig.json and package.json say "
         "imports lead"
     ),
+    "dart": (
+        "*.dart files: definitions, imports, exports, parts and the names used, by a scanner; and "
+        "the names of packages in pubspec.yaml"
+    ),
+    "rust": (
+        "*.rs files: definitions, modules, imports, paths and the names used, by a scanner; and "
+        "the crates in Cargo.toml"
+    ),
+    "kotlin": (
+        "*.kt and *.kts files: definitions, packages, imports and the names used, by a scanner"
+    ),
     "markdown": "*.md and *.markdown files: paths and names cited in links and code spans",
     "not read": "other languages, stub files (*.pyi), notebooks, and text outside Markdown",
 }
@@ -65,6 +76,10 @@ _FILE_EXTENSIONS = frozenset(
     {"py", "pyi", "md", "markdown", "rst", "txt", "toml", "json", "yml", "yaml", "cfg", "ini"}
     | {"sh", "html", "css", "lock"}
     | {ending.removeprefix(".") for reader in READERS for ending in reader.ENDINGS}
+)
+# Those that are also what a member may be called, as `go` of `Router.go` in another language.
+OR_A_MEMBER = tuple(
+    ending for reader in READERS if len(reader.SIGNS) > 1 for ending in reader.ENDINGS
 )
 
 
@@ -297,7 +312,8 @@ def cited(doc: str, text: str) -> tuple[list[list], list[list]]:
             if as_path is not None:
                 for candidate in _path_candidates(folder, as_path):
                     paths.add((candidate, number))
-                continue
+                if "/" in as_path or not as_path.endswith(OR_A_MEMBER):
+                    continue
             name = _name_in(span)
             if name is not None:
                 names.add((name, number))

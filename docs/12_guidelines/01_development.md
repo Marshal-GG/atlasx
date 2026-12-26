@@ -59,8 +59,9 @@ CI before it reaches the wiki.
 ## Adding a language
 
 How names are compared, how the index is kept and how a question is answered is the same for every
-language. What differs is in one module for each: `src/atlasx/python.py` and
-`src/atlasx/javascript.py`.
+language. What differs is in one module for each, such as `src/atlasx/python.py`,
+`src/atlasx/javascript.py` and `src/atlasx/dart.py`. The last is built on
+`src/atlasx/scanner.py`, which cuts a file into tokens and pairs its brackets for any language.
 
 1. Write a module that offers what `Reader` in `src/atlasx/reader.py` lists, with the standard
    library only.

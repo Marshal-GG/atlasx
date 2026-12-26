@@ -14,16 +14,16 @@ from typing import IO
 
 from atlasx import atlas, pages, questions
 from atlasx._version import __version__
+from atlasx.languages import EVERY, spoken
 
 # The protocol versions this server can speak, newest last.
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 
 INSTRUCTIONS = (
-    "Ask these tools about the repository's Python, JavaScript and TypeScript code and its "
-    "Markdown docs before you change, delete or add code: whether a name already exists, what "
-    "depends on it, which docs mention it, which page describes it and which tests cover it. "
-    "Every answer is about the "
-    "files as they are now."
+    f"Ask these tools about the repository's {spoken(EVERY, 'and')} code and its Markdown docs "
+    "before you change, delete or add code: whether a name already exists, what depends on it, "
+    "which docs mention it, which page describes it and which tests cover it. Every answer is "
+    "about the files as they are now."
 )
 
 _NAME = {

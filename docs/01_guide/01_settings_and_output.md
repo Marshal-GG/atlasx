@@ -9,9 +9,9 @@
 | `--root PATH` | The repository to check. Default: the current folder. |
 | `--exclude GLOB` | Skip the Markdown files that match, at the top of the repository or in any folder. Give it more than once for more. |
 | `--links-only` | Check links only, not paths written as code. |
-| `--since REV` | Also report the functions, classes and settings that the Python, JavaScript or TypeScript code defined at `REV` and no longer defines, where a doc still names them in code (see [names](../00_overview/01_how_it_works.md#names-with---since)), and code that changed since `REV` without the page that describes it (see [pages](04_pages_and_code.md)). Needs a git repository. |
+| `--since REV` | Also report the functions, classes and settings that the code defined at `REV` and no longer defines, where a doc still names them in code (see [names](../00_overview/01_how_it_works.md#names-with---since)), and code that changed since `REV` without the page that describes it (see [pages](05_pages_and_code.md)). Needs a git repository. |
 | `--staged` | The same for the commit being made: what is staged, compared with the last commit. Not with `--since`. |
-| `--message FILE` | With `--staged`, the file that holds the commit's message, which can say [why no page needs a change](04_pages_and_code.md#when-a-page-needs-no-change). |
+| `--message FILE` | With `--staged`, the file that holds the commit's message, which can say [why no page needs a change](05_pages_and_code.md#when-a-page-needs-no-change). |
 | `--pages` | Also report code that no page describes. |
 | `--names-exclude GLOB` | With `--since` or `--staged`, check no names in the Markdown files that match; their paths are still checked. Give it more than once for more. |
 | `--json` | Print the findings as JSON. |
@@ -54,7 +54,7 @@ in a `drafts` folder wherever it is. Letter case counts.
 [below](#paths-that-are-somewhere-else).
 
 `pages`, `pages-exclude`, `code` and `tests` say which code needs a page: see
-[pages and code](04_pages_and_code.md#settings). `records`, `tests`, `python-roots` and `index` are the
+[pages and code](05_pages_and_code.md#settings). `records`, `tests`, `python-roots` and `index` are the
 atlas's: see [the atlas](03_the_atlas.md#settings).
 
 ### Paths that are somewhere else
@@ -119,7 +119,7 @@ The files with the most:
 To leave a file out of the check: --exclude FILE, or exclude in the settings
 ```
 
-What is found about [pages](04_pages_and_code.md) has lines of its own, and a count of its own:
+What is found about [pages](05_pages_and_code.md) has lines of its own, and a count of its own:
 
 ```text
 docs/refunds.md:3: src/shop/refunds.py changed, and this page did not

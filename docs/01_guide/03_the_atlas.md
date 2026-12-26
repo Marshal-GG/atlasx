@@ -5,9 +5,9 @@
   src/atlasx/python.py src/atlasx/javascript.py
 -->
 
-A draft. The atlas is a map of your repository's Python, JavaScript and TypeScript code and its
-Markdown docs, for you and for your coding agent. It answers five questions before you change,
-delete or add code:
+A draft. The atlas is a map of your repository's code and its Markdown docs, for you and for your
+coding agent. It reads Python, JavaScript, TypeScript and [other languages](04_languages.md), and
+answers five questions before you change, delete or add code:
 
 | Command | Answers |
 |---|---|
@@ -64,7 +64,7 @@ in the repository, or with `--root` pointing at it. Its tools are `does_this_exi
 `what_depends_on_this`, `what_docs_mention_this`, `what_tests_cover_this` and
 `what_is_defined_twice`, each taking `name`. Their answers are the commands' answers, word for
 word. One more, `what_page_describes_this`, answers as `atlasx pages FILE` does: see
-[pages and code](04_pages_and_code.md).
+[pages and code](05_pages_and_code.md).
 
 ## The index, and keeping it fresh
 
@@ -123,6 +123,10 @@ The same files always give the same index, byte for byte, on any computer.
   `.test`, `.spec`, `-test` or `_test` before its ending. The count is of calls such as
   `test("...")` and `it("...")`.
 
+### Other languages
+
+[Other languages](04_languages.md) has what is read of each, and how.
+
 ### In every language
 
 - **Docs**: the paths in links and in code, and the dotted names in code, such as `Ledger.balance`
@@ -137,7 +141,7 @@ The same files always give the same index, byte for byte, on any computer.
 
 ## What it cannot see
 
-- Code in other languages, and text outside Markdown.
+- Code in languages that atlasx does not read, and text outside Markdown.
 - The code in a page or a component file, such as `.html`, `.vue`, `.svelte` or `.astro`: what is
   used only there has no dependents here.
 - An import made at run time, with `importlib` or `__import__`, or with `import()` of a path worked

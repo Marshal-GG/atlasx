@@ -15,7 +15,7 @@ from pathlib import Path
 from atlasx import atlas, colour, mcp, pages, questions
 from atlasx._version import __version__
 from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, TEST_DATA, Finding, Others, check
-from atlasx.languages import READERS, language_of, spoken
+from atlasx.languages import EVERY, READERS, language_of, spoken
 from atlasx.names import NameFinding, RevisionError, _git, check_names
 from atlasx.pages import Change, PageFinding, Pages
 
@@ -316,9 +316,9 @@ def main(argv: list[str] | None = None) -> int:
         metavar="REV",
         help=(
             "also report what the change since REV left behind in the docs: the functions, "
-            "classes and settings that the Python, JavaScript or TypeScript code no longer "
-            "defines, where a doc still names them in code, and the pages that did not change with "
-            "the code they describe"
+            f"classes and settings that the {spoken(EVERY, 'or')} code no longer defines, "
+            "where a doc still names them in code, and the pages that did not change with the "
+            "code they describe"
         ),
     )
     compared.add_argument(
@@ -361,11 +361,10 @@ def main(argv: list[str] | None = None) -> int:
         "index",
         help="write the atlas: what the code defines, imports and uses, and what docs cite",
         description=(
-            "Write the atlas of a repository to one file: what each Python, JavaScript and "
-            "TypeScript file defines, imports and uses, and the paths and names each Markdown "
-            "file cites. Only files that changed since it was last written are read again. Every "
-            "question brings it up to date first, so you need to run this only to see what it "
-            "holds or to check it."
+            f"Write the atlas of a repository to one file: what each {spoken(EVERY, 'and')} file "
+            "defines, imports and uses, and the paths and names each Markdown file cites. Only "
+            "files that changed since it was last written are read again. Every question brings it "
+            "up to date first, so you need to run this only to see what it holds or to check it."
         ),
     )
     _add_atlas_options(indexing)

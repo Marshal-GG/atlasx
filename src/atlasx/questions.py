@@ -13,11 +13,12 @@ import posixpath
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from atlasx.atlas import Settings
+from atlasx.atlas import OR_A_MEMBER, Settings
 from atlasx.check import DEFAULT_EXCLUDES, _excluded
 from atlasx.languages import READERS, language_of, spoken
-from atlasx.names import about_the_past
+from atlasx.names import about_the_past, named_by, parts_of, without_pointer
 from atlasx.reader import HOLDS_NAMES, Edge, Reader
+from atlasx.scanner import tails
 
 
 @dataclass(frozen=True)
@@ -148,7 +149,7 @@ class Atlas:
         definitions it ends: ``exists`` names ``Tree.exists``.  A dotted name longer than a
         definition must start with the definition's module: ``pkg.core.Tree``.
         """
-        text = text.strip().removeprefix("@")
+        text = without_pointer(text.strip().removeprefix("@"))
         if text.endswith(")") and "(" in text:
             text = text[: text.index("(")]
         everything = self.files | set(self.docs)
@@ -157,18 +158,23 @@ class Atlas:
             if path in everything:
                 return [path], []
             matching = [name for name in everything if name.endswith("/" + path)]
-            return sorted(matching or self._called(path)), []
+            files = sorted(matching or self._called(path))
+            if files or "/" in text or not text.endswith(OR_A_MEMBER):
+                return files, []
 
         files = self._called(text)
-        parts = tuple(text.split("."))
+        written = {reader.SECTION: parts_of(text, reader) for reader in READERS}
         found = []
         for definition in self.definitions:
             qualname = definition.parts
+            parts = written[self.readers[definition.file].SECTION]
+            if not parts:
+                continue
             if len(parts) <= len(qualname):
-                if qualname[-len(parts) :] == parts:
+                if named_by(parts, qualname[-len(parts) :]):
                     found.append(definition)
-            elif parts[-len(qualname) :] == qualname and self._in_module(
-                parts[: -len(qualname)], definition.file
+            elif named_by(parts[-len(qualname) :], qualname) and self._in_module(
+                parts[: -len(qualname)], definition.file, definition
             ):
                 found.append(definition)
         if found:
@@ -185,8 +191,22 @@ class Atlas:
             if module and (module == text or module.endswith(self.readers[name].SEPARATOR + text))
         )
 
-    def _in_module(self, prefix: tuple[str, ...], file: str) -> bool:
-        return not prefix or ".".join(prefix) in self.readers[file].prefixes(file)
+    def shown(self, definition: Definition) -> str:
+        """The name of [definition] as its language writes it: ``Ledger::post`` in Rust."""
+        return definition.qualname.replace(".", self.readers[definition.file].SIGNS[0])
+
+    def _in_module(self, prefix: tuple[str, ...], file: str, definition: Definition) -> bool:
+        """Whether [prefix] can come before the name of [definition], in [file]: its module, or
+        what it extends, as ``List`` does before ``sum`` of ``fun List<Int>.sum()``."""
+        reader = self.readers[file]
+        written = ".".join(prefix)
+        if written in self.code[file].get("receivers", {}).get(definition.qualname, ()):
+            return True
+        if not prefix or written in reader.prefixes(file):
+            return True
+        # The name of a crate or a package is in no path.
+        module = self.modules[file].split(reader.SEPARATOR) if reader.FOLLOWED else ()
+        return written in tails(module)
 
     def close_names(self, text: str) -> list[str]:
         """Names in the atlas spelt like [text], for when it names nothing."""
@@ -200,8 +220,9 @@ class Atlas:
     def importers(self, file: str) -> list[Edge]:
         return sorted(self.into.get(file, ()), key=lambda edge: (edge.importer, edge.line))
 
-    def users(self, definition: Definition) -> list[tuple[str, int | None, str]]:
-        """``(file, line, how)`` for each file that depends on [definition].
+    def users(self, definition: Definition) -> list[tuple[str, int | None, str, bool]]:
+        """``(file, line, how, whether only its tests do)`` for each file that depends on
+        [definition].
 
         A file depends on it when it imports it from its module, or from a module that
         imports it in turn (a package's ``__init__.py`` often does), or imports one of those
@@ -233,15 +254,21 @@ class Atlas:
                         providers[edge.importer, given] = None
                         queue.append((edge.importer, given))
 
-        found: dict[str, tuple[str, int | None, str]] = {}
+        found: dict[str, tuple[str, int | None, str, bool]] = {}
         for provider, name in providers:
             module = self.modules[provider]
             for edge in self.importers(provider):
-                if edge.importer == definition.file or edge.importer in found:
+                if edge.importer == definition.file:
+                    continue
+                if edge.importer in found and (edge.by_tests or not found[edge.importer][3]):
                     continue
                 uses = set(self.code[edge.importer].get("uses", ()))
+                if edge.by_tests:
+                    uses.update(self.code[edge.importer].get("tests use", ()))
                 if name in edge.names:
                     how = f"imports {owner} from {module or edge.written}"
+                    if not edge.line:
+                        how = f"uses {owner} without an import"
                 elif in_star(edge, name):
                     how = f"imports * from {module or edge.written}, {owner} with it"
                 elif edge.reached_as and f"{edge.reached_as}.{name}" in uses:
@@ -252,11 +279,36 @@ class Atlas:
                     continue
                 if provider != definition.file:
                     how += f" (which has it from {self.modules[definition.file]})"
-                found[edge.importer] = (edge.importer, edge.line, how)
+                how += " in its tests" if edge.by_tests else ""
+                found[edge.importer] = (edge.importer, edge.line or None, how, edge.by_tests)
         own = set(self.code[definition.file].get("uses", ()))
         if last in own or (len(definition.parts) > 1 and _used(last, own)):
-            found.setdefault(definition.file, (definition.file, None, "uses it in its own file"))
+            how = "uses it in its own file"
+            found.setdefault(definition.file, (definition.file, None, how, False))
+        elif self._used_by_its_tests(definition):
+            how = "uses it in its own tests"
+            found.setdefault(definition.file, (definition.file, None, how, True))
         return sorted(found.values(), key=lambda item: item[0])
+
+    def users_of_its_names(self, name: str) -> list[tuple[str, int | None, str, bool]]:
+        """What takes one of the names of the file [name] from any file, where the language's
+        imports are followed that far, and the file itself when its own tests use one."""
+        if not self.readers[name].FOLLOWED:
+            return []
+        found: dict[str, tuple[str, int | None, str, bool]] = {}
+        for definition in self.definitions:
+            if definition.file != name or len(definition.parts) > 1:
+                continue
+            for user in self.users(definition):
+                if user[0] != name or user[3]:
+                    found.setdefault(user[0], user)
+        return sorted(found.values())
+
+    def _used_by_its_tests(self, definition: Definition) -> bool:
+        """Whether the tests in the file of [definition], beside the code, use it."""
+        read = set(self.code[definition.file].get("tests use", ()))
+        last = definition.parts[-1]
+        return last in read or (len(definition.parts) > 1 and _used(last, read))
 
     # Which docs cite what
 
@@ -280,25 +332,26 @@ class Atlas:
                     found[doc].add(line)
             for name, line in entry.get("names", ()):
                 if name in modules or any(
-                    self._cites(tuple(name.split(".")), definition) for definition in definitions
+                    self._cites(name, definition) for definition in definitions
                 ):
                     found[doc].add(line)
         return {doc: sorted(lines) for doc, lines in sorted(found.items())}
 
-    def _cites(self, parts: tuple[str, ...], definition: Definition) -> bool:
-        """Whether a doc's dotted name [parts] names [definition].
+    def _cites(self, name: str, definition: Definition) -> bool:
+        """Whether [name], as a doc writes it, names [definition].
 
         The definition must be written whole, ``Tree.exists`` for a method; before it there
         may be its module, and after it, when it is a class or the like, what belongs to it.
         """
+        parts = parts_of(name, self.readers[definition.file])
         qualname = definition.parts
         size = len(qualname)
         for start in range(len(parts) - size + 1):
-            if parts[start : start + size] != qualname:
+            if not named_by(parts[start : start + size], qualname):
                 continue
             if start + size < len(parts) and definition.kind not in HOLDS_NAMES:
                 continue
-            if self._in_module(parts[:start], definition.file):
+            if self._in_module(parts[:start], definition.file, definition):
                 return True
         return False
 
@@ -359,7 +412,7 @@ def find(atlas: Atlas, text: str) -> Answer:
         for name in files
     ]
     rows += [
-        _row(definition.file, definition.line, f"{definition.kind} {definition.qualname}")
+        _row(definition.file, definition.line, f"{definition.kind} {atlas.shown(definition)}")
         for definition in definitions
     ]
     places = len({definition.file for definition in definitions})
@@ -398,18 +451,29 @@ def dependents(atlas: Atlas, text: str, tests_only: bool = False) -> Answer:
         about = f"{_label(atlas, name)}: " if several else ""
         seen: set[str] = set()
         for edge in atlas.importers(name):
-            if edge.importer in seen or (tests_only and not atlas.is_test(edge.importer)):
+            of_tests = edge.by_tests or atlas.is_test(edge.importer)
+            if edge.importer in seen or (tests_only and not of_tests):
                 continue
             seen.add(edge.importer)
             what = f"imports {atlas.modules[name] or edge.written}"
+            if not edge.line:
+                what = f"uses {spoken(edge.names[:3], 'and')} without an import"
             if tests_only:
                 what = f"{_plural(atlas.test_count(edge.importer), 'test')}; {what}"
-            rows.append(_row(edge.importer, edge.line, about + what))
+            rows.append(_row(edge.importer, edge.line or None, about + what))
+        for importer, line, how, by_tests in atlas.users_of_its_names(name):
+            if importer in seen or (tests_only and not (by_tests or atlas.is_test(importer))):
+                continue
+            seen.add(importer)
+            what = how
+            if tests_only:
+                what = f"{_plural(atlas.test_count(importer), 'test')}; {what}"
+            rows.append(_row(importer, line, about + what))
         users |= seen
     for definition in definitions:
-        about = f"{definition.kind} {definition.qualname}: " if several else ""
-        for importer, line, how in atlas.users(definition):
-            if tests_only and not atlas.is_test(importer):
+        about = f"{definition.kind} {atlas.shown(definition)}: " if several else ""
+        for importer, line, how, by_tests in atlas.users(definition):
+            if tests_only and not (by_tests or atlas.is_test(importer)):
                 continue
             what = how
             if tests_only:
@@ -469,10 +533,13 @@ def duplicates(atlas: Atlas, text: str = "") -> Answer:
     # By language too: code in one cannot use the other's, so neither is a copy to do away with.
     places: dict[tuple[str, str], list[Definition]] = defaultdict(list)
     for definition in atlas.definitions:
-        if definition.kind not in ("function", "class") or len(definition.parts) > 1:
+        if len(definition.parts) > 1 or definition.kind not in atlas.readers[definition.file].TWICE:
             continue
         name = definition.qualname
         if atlas.is_test(definition.file) or len(name.strip("_$")) < 2:
+            continue
+        if name == "main" and len(atlas.readers[definition.file].SIGNS) > 1:
+            # Where a program starts, which each has to call so.
             continue
         if wanted and wanted not in name.casefold():
             continue

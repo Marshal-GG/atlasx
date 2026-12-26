@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
-from atlasx import javascript, python
+from collections.abc import Sequence
+
+from atlasx import dart, go, javascript, kotlin, python, rust
 from atlasx.reader import Reader
 
-READERS: tuple[Reader, ...] = (python, javascript)
+READERS: tuple[Reader, ...] = (python, javascript, dart, rust, kotlin, go)
+
+
+EVERY = tuple(language for reader in READERS for language in reader.LANGUAGES)
+"""What a person calls each of them."""
 
 
 def reader_of(path: str) -> Reader | None:
@@ -26,7 +32,7 @@ def language_of(path: str) -> str | None:
     )
 
 
-def spoken(names: list[str], joined_by: str) -> str:
+def spoken(names: Sequence[str], joined_by: str) -> str:
     """[names] as a person lists them: ``Python, JavaScript or TypeScript``."""
     if len(names) < 2:
         return "".join(names)

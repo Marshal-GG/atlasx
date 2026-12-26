@@ -13,6 +13,7 @@ import bisect
 import json
 import posixpath
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from atlasx.reader import HOLDS_NAMES, Edge
@@ -1491,6 +1492,12 @@ UNSEEN = (
     "component file, such as .html, .vue, .svelte or .astro."
 )
 CAUTIOUS = True
+SIGNS = (".",)
+TWICE = frozenset({"class", "function"})
+FOLLOWED = False
+# A star and the module it is taken from are nearly always on one line; so is a package that is the
+# whole of what a file gives.
+GIVING = r"(\*|module\.exports[[:space:]]*=).*(from|require)"
 
 
 # Names, with --since
@@ -1570,6 +1577,10 @@ def prefixes(path: str) -> frozenset[str]:
     return frozenset(
         ".".join(held[start:]) for held in (parts, parts[:-1]) for start in range(len(held))
     )
+
+
+def called(root: Path, path: str, source: bytes) -> frozenset[str]:
+    return frozenset()
 
 
 def _module(path: str) -> str:

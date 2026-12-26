@@ -6,7 +6,8 @@
 | [Settings and output](01_guide/01_settings_and_output.md) | The options, the settings file, the output formats and the exit status |
 | [Continuous integration](01_guide/02_continuous_integration.md) | The GitHub Action and its inputs, and running atlasx in any other CI |
 | [The atlas](01_guide/03_the_atlas.md) | Asking what exists, what depends on it, and which docs and tests name it, on the command line or over MCP |
-| [Pages and code](01_guide/04_pages_and_code.md) | Saying which code a page describes, and finding code that changed without its page |
+| [Other languages](01_guide/04_languages.md) | What is read of each language besides Python, JavaScript and TypeScript |
+| [Pages and code](01_guide/05_pages_and_code.md) | Saying which code a page describes, and finding code that changed without its page |
 | [The skill](../skills/atlasx/SKILL.md) | Letting an AI coding agent run atlasx, find where each missing file went, and fix the doc |
 | [Releasing](05_infrastructure/runbooks/01_releasing.md) | Publishing a new version (for maintainers) |
 | [Roadmap](10_planning/01_roadmap.md) | What may come next |

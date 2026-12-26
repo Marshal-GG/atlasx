@@ -13,6 +13,7 @@ import posixpath
 import re
 import subprocess
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from atlasx.check import (
@@ -30,7 +31,15 @@ from atlasx.reader import Reader
 
 # A dotted name such as `check`, `atlasx.check.Tree` or `Tree.exists`.
 _DOTTED = re.compile(r"(?!\d)\w+(?:\.(?!\d)\w+)*")
+# The same with the signs of other languages: `Tree::open`, `Tree#open` or `check!`.
+_SIGNED = re.compile(r"(?:::)?(?!\d)\w+(?:(?:\.|::|#)(?!\d)\w+)*!?")
+_JOINS = re.compile(r"\.|::|#")
+# A type whose method is called through a pointer, as Go writes it: `(*Ledger).Post`.
+_POINTER = re.compile(r"^((?:\w+\.)?)\(\*(\w+)\)\.")
 
+
+# A macro called with other brackets than round ones: `check![1, 2]`.
+_CALLED = re.compile(r"([\w:]+!)\s*[\[{]")
 
 # A doc whose job is the past names deleted code on purpose: a changelog, release notes, a
 # migration or upgrade guide.  Its paths are still checked; its names are not.  Each word is
@@ -99,6 +108,17 @@ class _Gone:
     reader: Reader
     """The language it was defined in."""
 
+    @property
+    def word(self) -> str:
+        """The name's own last word: ``check`` for a macro that is written ``check!``."""
+        return self.qualname[-1].removesuffix("!")
+
+    @property
+    def words(self) -> tuple[str, ...]:
+        """The words that must all be there for the name to be: of ``Ledger.post``, both, as
+        another class may have a ``post``.  In Python and JavaScript, the last alone."""
+        return (*self.qualname[:-1], self.word) if len(self.reader.SIGNS) > 1 else (self.word,)
+
 
 def check_names(
     root: Path,
@@ -122,7 +142,7 @@ def check_names(
         return []
     by_last: dict[str, list[_Gone]] = {}
     for entry in gone:
-        by_last.setdefault(entry.qualname[-1], []).append(entry)
+        by_last.setdefault(entry.word, []).append(entry)
     # A class that went takes every `Class.attribute` written of it along.
     classes = [entry for entry in gone if entry.is_class]
 
@@ -136,7 +156,7 @@ def check_names(
             name = _name_in(span)
             if name is None:
                 continue
-            entry = _match(name.split("."), by_last, classes)
+            entry = _match(name, by_last, classes)
             if entry is not None:
                 cited.append((doc, number, name, entry))
     if not cited:
@@ -145,7 +165,7 @@ def check_names(
     still = {
         reader.SECTION: _still_there(
             root,
-            {entry.qualname[-1] for *_, entry in cited if entry.reader is reader},
+            {word for *_, entry in cited if entry.reader is reader for word in entry.words},
             reader,
             index,
             base,
@@ -156,7 +176,7 @@ def check_names(
     seen: set[tuple[str, int, str]] = set()
     for doc, number, name, entry in cited:
         # Defined anywhere now, under any module or class: it moved rather than went.
-        there = entry.qualname[-1] in still[entry.reader.SECTION]
+        there = still[entry.reader.SECTION].issuperset(entry.words)
         if there or (doc, number, name) in seen:
             continue
         seen.add((doc, number, name))
@@ -213,10 +233,10 @@ def _gone_names(root: Path, base: str) -> list[_Gone]:
                 # Not readable now, or able to define any name at run time: no telling.
                 continue
             now = bound
-        modules = reader.prefixes(path)
-        for qualname, is_class in sorted(before.items()):
-            if qualname not in now:
-                gone.append(_Gone(qualname, is_class, path, modules, reader))
+        lost = sorted((name, held) for name, held in before.items() if name not in now)
+        if lost:
+            modules = reader.prefixes(path) | reader.called(root, path, before_source)
+            gone += [_Gone(name, held, path, modules, reader) for name, held in lost]
     return gone
 
 
@@ -323,24 +343,24 @@ def _still_there(root: Path, names: set[str], reader: Reader, index: str, base: 
             text = source.decode("utf-8", "replace")
             still.update(name for name in names if re.search(rf"\b{re.escape(name)}\b", text))
             continue
-        still.update(qualname[-1] for qualname in bound if qualname[-1] in names)
-    if reader.CAUTIOUS and names - still and _moved_to_a_package(root, base, reader):
-        return set(names)
+        still.update(names & {qualname[-1].removesuffix("!") for qualname in bound})
+    if reader.CAUTIOUS and names - still:
+        still |= _may_be_made(root, names - still, reader, base)
     return still
 
 
-def _moved_to_a_package(root: Path, base: str, reader: Reader) -> bool:
-    """Whether a file gives on all of a package now, as ``export * from "@shop/money"`` does,
-    that no file gave on at [base]: what went from the code may be in that package."""
-    files = _files_of(reader)
-    # A star and the module it is taken from are nearly always on one line; so is a package that
-    # is the whole of what a file gives.
-    lines = r"(\*|module\.exports[[:space:]]*=).*(from|require)"
-    now = _git(root, *_PLAIN_GREP, "grep", "-h", "-E", "--untracked", "-e", lines, "--", *files)
+def _may_be_made(root: Path, names: set[str], reader: Reader, base: str) -> set[str]:
+    """Those of [names] that something may make now which made nothing at [base]: all of them when
+    a file gives on all of a package, as ``export * from "@shop/money"`` does, since what went from
+    the code may be in it; and those that hold the name of what a build makes code from."""
+    files, lines = _files_of(reader), ("-h", "-E", "-A", "3", "-e", reader.GIVING)
+    now = _git(root, *_PLAIN_GREP, "grep", "--untracked", *lines, "--", *files)
     if not now:
-        return False
-    before = _git(root, *_PLAIN_GREP, "grep", "-h", "-E", "-e", lines, base, "--", *files)
-    return bool(reader.given_on(now) - reader.given_on(before or ""))
+        return set()
+    before = _git(root, *_PLAIN_GREP, "grep", *lines, base, "--", *files)
+    new = reader.given_on(now) - reader.given_on(before or "")
+    made_from = [held.partition(" ")[2].strip("_").casefold() for held in new]
+    return {name for name in names if any(held in name.casefold() for held in made_from)}
 
 
 def _grep(root: Path, names: set[str], options: tuple[str, ...], files: list[str]) -> str | None:
@@ -363,8 +383,17 @@ def _grep(root: Path, names: set[str], options: tuple[str, ...], files: list[str
     return done.stdout.decode("utf-8", "replace") if done.returncode in (0, 1) else None
 
 
-def _match(parts: list[str], by_last: dict[str, list[_Gone]], classes: list[_Gone]) -> _Gone | None:
-    """The name that went which the dotted name [parts] refers to, if any.
+@lru_cache(maxsize=65536)
+def parts_of(name: str, reader: Reader) -> tuple[str, ...]:
+    """The words of [name], as a doc writes it, when [reader]'s language writes names so: ``Tree``
+    and ``open`` of ``Tree::open`` in Rust, and none in Python.  A macro's keeps its ``!``."""
+    if len(reader.SIGNS) == 1:
+        return tuple(name.split(".")) if _DOTTED.fullmatch(name) else ()
+    return tuple(_JOINS.split(name.removeprefix("::")))
+
+
+def _match(name: str, by_last: dict[str, list[_Gone]], classes: list[_Gone]) -> _Gone | None:
+    """The name that went which [name], as a doc writes it, refers to, if any.
 
     ``name`` refers to a function, class or setting at the top of a module; a
     method needs its class, ``Class.method``.  Anything written before the
@@ -372,34 +401,54 @@ def _match(parts: list[str], by_last: dict[str, list[_Gone]], classes: list[_Gon
     ``np.mean`` does not refer to a function ``mean`` of the repository.  A class
     that went also takes what is written after it, such as ``Ledger.balance``.
     """
-    for entry in by_last.get(parts[-1], ()):
+    for entry in by_last.get(_LAST_WORD.search(name).group(1), ()):
+        parts = parts_of(name, entry.reader)
         size = len(entry.qualname)
-        if tuple(parts[-size:]) == entry.qualname and _in_module(parts[:-size], entry):
+        if named_by(parts[-size:], entry.qualname) and _in_module(parts[:-size], entry):
             return entry
     for entry in classes:
+        parts = parts_of(name, entry.reader)
+        if len(parts) <= len(entry.qualname):
+            continue
         if entry.reader.CAUTIOUS and parts[-1] in _FILE_ENDINGS:
             # A file called after what it defines, such as `Button.tsx`, and no member of it.
             continue
         size = len(entry.qualname)
         for start in range(len(parts) - size):
-            if tuple(parts[start : start + size]) == entry.qualname and _in_module(
-                parts[:start], entry
-            ):
+            if parts[start : start + size] == entry.qualname and _in_module(parts[:start], entry):
                 return entry
     return None
 
 
-def _in_module(prefix: list[str], entry: _Gone) -> bool:
+_LAST_WORD = re.compile(r"(\w+)!?$")
+
+
+def named_by(parts: tuple[str, ...], qualname: tuple[str, ...]) -> bool:
+    """Whether a doc's [parts] are [qualname]; a macro may be written without its ``!``."""
+    return parts == qualname or (
+        qualname[-1].endswith("!") and (*parts[:-1], f"{parts[-1]}!") == qualname
+    )
+
+
+def _in_module(prefix: tuple[str, ...], entry: _Gone) -> bool:
     """Whether [prefix], written before a name, is nothing or the module it was in."""
     return not prefix or ".".join(prefix) in entry.modules
 
 
+def without_pointer(text: str) -> str:
+    """[text] with ``Ledger.Post`` for ``(*Ledger).Post``, which no other language writes."""
+    return _POINTER.sub(r"\1\2.", text)
+
+
 def _name_in(span: str) -> str | None:
-    """The dotted name a code span holds, such as ``check`` for ``check()``, or None."""
-    text = span.strip().removeprefix("@")
+    """The name a code span holds, such as ``check`` for ``check()``, or None: a dotted one, or
+    one with another language's signs, such as ``Tree::open`` or ``check!``."""
+    text = without_pointer(span.strip().removeprefix("@"))
     if text.endswith(")") and "(" in text:
         text = text[: text.index("(")]
-    return text if _DOTTED.fullmatch(text) else None
+    elif text.endswith(("]", "}")) and (called := _CALLED.match(text)):
+        text = called.group(1)
+    return text if _SIGNED.fullmatch(text) else None
 
 
 def _code_spans(path: Path):

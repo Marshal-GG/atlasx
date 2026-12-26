@@ -6,6 +6,7 @@ import ast
 import posixpath
 import sys
 import warnings
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from atlasx.reader import Edge
@@ -19,6 +20,10 @@ ENDINGS = LANGUAGES["Python"]
 SEPARATOR = "."
 UNSEEN = "An import made at run time, by importlib or __import__, is not seen."
 CAUTIOUS = False
+SIGNS = (".",)
+TWICE = frozenset({"class", "function"})
+FOLLOWED = False
+GIVING = ""
 # `type Alias = ...`, from Python 3.12; an empty tuple matches nothing on 3.11.
 _TYPE_ALIAS = getattr(ast, "TypeAlias", ())
 _STANDARD_LIBRARY = frozenset(sys.stdlib_module_names)
@@ -122,6 +127,10 @@ def prefixes(path: str) -> frozenset[str]:
     package = parts[:-1]
     tails.update(".".join(package[start:]) for start in range(len(package)))
     return frozenset(tails)
+
+
+def called(root: Path, path: str, source: bytes) -> frozenset[str]:
+    return frozenset()
 
 
 def _module_level(body: list[ast.stmt]):

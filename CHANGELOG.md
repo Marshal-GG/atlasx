@@ -28,6 +28,15 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   through `index` files, `paths` in `tsconfig.json` and the packages of a workspace, and counts the
   tests that import a file or a name. With `--since`, a name from these files is reported only when
   its word is nowhere in the repository any more, except in Markdown files and comments.
+- Dart, in the atlas and in `atlasx check --since`, with its packages, exports and parts. See
+  `docs/01_guide/04_languages.md`.
+- Rust, in the atlas and in `atlasx check --since`, with the modules of a crate, the crates of a
+  workspace, and the tests written beside the code.
+- Kotlin, in the atlas and in `atlasx check --since`, by package, so that files which see each other
+  without an import are known to depend on each other.
+- Go, in the atlas and in `atlasx check --since`, by package and by the path of its `go.mod`.
+- A doc may write `Ledger::post`, `Ledger#post` or `ledger!` for what the languages that atlasx
+  reads besides Python and JavaScript define.
 - With `--since`, a name that went from Python code and that JavaScript or TypeScript code defines
   now is not reported.
 - With `--since`, your own git settings for `git grep`, such as `grep.lineNumber`, no longer change

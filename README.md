@@ -45,7 +45,8 @@ Python 3.11 or newer, and nothing else to install. `uv tool install atlasx` and
 - **Made for CI.** It exits with status 1 when it finds something.
 - **Made for docs written with AI.** An agent writes paths into docs from memory. atlasx checks
   that each one exists.
-- **Nothing to set up.** No config file needed and no dependencies: run it at the top of a repository.
+- **Nothing to set up.** No config file needed and no dependencies: run it at the top of a
+  repository.
 
 ## Try it in a minute
 
@@ -113,7 +114,7 @@ docs/refunds.md:3: src/refunds.py changed, and this page did not
 
 When there is nothing to say, the commit says why in its message:
 `Docs: none, only the formatting changed`. See
-[pages and code](https://github.com/Marshal-GG/atlasx/blob/main/docs/01_guide/04_pages_and_code.md).
+[pages and code](https://github.com/Marshal-GG/atlasx/blob/main/docs/01_guide/05_pages_and_code.md).
 
 ## In CI
 
@@ -124,8 +125,9 @@ When there is nothing to say, the commit says why in its message:
 Each reference to a missing file shows as an annotation on its line of the pull request. The
 inputs are `root`, `exclude` (globs separated by spaces), `links-only`, `version`, `names`
 (`true` to report the names a change removed while a doc still names them) and `pages` (`true` to
-report code that changed without its page, or has none), and the repository's settings apply too. In any other CI, run `pipx install atlasx`, then
-`atlasx check`; `--format github` prints the same annotations for GitHub Actions.
+report code that changed without its page, or has none), and the repository's settings apply too. In
+any other CI, run `pipx install atlasx`, then `atlasx check`; `--format github` prints the same
+annotations for GitHub Actions.
 
 ## As a pre-commit hook
 
@@ -155,7 +157,7 @@ page with it.
 ## The atlas
 
 atlasx also keeps a map of your code and docs, to ask before you change something. It reads Python,
-JavaScript and TypeScript:
+JavaScript, TypeScript, Dart, Rust, Kotlin and Go:
 
 ```sh
 atlasx find Ledger.balance        # where is it defined?
@@ -175,7 +177,7 @@ atlasx duplicates                 # what is defined twice?
 | `--root PATH` | The repository to check. Default: the current folder. |
 | `--exclude GLOB` | Skip matching Markdown files, at the top of the repository or in any folder. You can give it more than once. |
 | `--links-only` | Check links only, not paths written as code. |
-| `--since REV` | Also report the functions, classes and settings that the Python, JavaScript or TypeScript code defined at `REV` and no longer defines, where a doc still names them in code, such as `` `refund()` ``, and code that changed since `REV` without the page that describes it. |
+| `--since REV` | Also report the functions, classes and settings that the code defined at `REV` and no longer defines, where a doc still names them in code, such as `` `refund()` ``, and code that changed since `REV` without the page that describes it. |
 | `--staged` | The same as `--since`, for what is staged. `--message FILE` gives it the commit's message. |
 | `--pages` | Also report code that no page describes. |
 | `--names-exclude GLOB` | With `--since` or `--staged`, check no names in matching Markdown files; their paths are still checked. Changelogs, release notes, and migration and upgrade guides are always left out of the names check. |
