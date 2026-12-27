@@ -177,6 +177,16 @@ def test_a_method_is_named_with_its_class(tmp_path):
     assert named(tmp_path, base) == [("README.md", 1, "Ledger.post", "shop/app.py")]
 
 
+def test_a_member_went_with_its_class_though_another_class_has_one_called_so(tmp_path):
+    base = repository(tmp_path, {"app.py": APP, "README.md": "`Ledger.post` posts an order.\n"})
+    write(tmp_path, "app.py", "class Book:\n    def post(self): ...\n")
+    assert named(tmp_path, base) == [("README.md", 1, "Ledger.post", "app.py")]
+    write(tmp_path, "other.py", "class Ledger: ...\n")
+    assert named(tmp_path, base) == []
+    write(tmp_path, "other.py", "from books import Ledger\n")
+    assert named(tmp_path, base) == []
+
+
 def test_a_name_written_after_another_module_is_not_ours(tmp_path):
     base = repository(tmp_path, {"shop/v1/app.py": APP})
     write(tmp_path, "README.md", "`np.refund` `self.refund` `shop.refund` `shop.v1.refund`\n")

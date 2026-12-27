@@ -18,6 +18,7 @@ from atlasx.reader import HOLDS_NAMES, Edge
 from atlasx.scanner import (
     END,
     NAME,
+    SIGN,
     TEXT,
     VALUE,
     LeftOut,
@@ -302,17 +303,26 @@ class _File(Reading):
         opens = [0] * (self.tokens.count + 1)
         """The next block among the tokens around each token, or what stops it."""
         colon, cases = list(opens), list(opens)
+        kinds, words, opening = self.kinds, self.words, self.tokens.opening
+        # Most tokens are none of what is looked for, so that is asked first.
         for token in range(self.tokens.count - 1, -1, -1):
-            stops = token in self.tokens.opening or (
-                self.sign(token, "{") and self._is_block(token)
-            )
+            word = words[token]
             after = self.tokens.after(token)
-            opens[token] = token if stops else opens[after]
-            stops = token in self.tokens.opening
-            colon[token] = token if stops or self.sign(token, ":") else colon[after]
-            stops = stops or self.is_name(token, "case", "default")
-            cases[token] = token if stops else cases[after]
-            if self.is_name(token, *_HEADS) and not self.sign(token - 1, "."):
+            opens[token], colon[token], cases[token] = opens[after], colon[after], cases[after]
+            if token in opening:
+                opens[token] = colon[token] = cases[token] = token
+                continue
+            if kinds[token] == SIGN:
+                if word == "{" and self._is_block(token):
+                    opens[token] = token
+                elif word == ":":
+                    colon[token] = token
+                continue
+            if kinds[token] != NAME or word not in _KEYWORDS:
+                continue
+            if word in ("case", "default"):
+                cases[token] = token
+            if word in _HEADS and not self.sign(token - 1, "."):
                 found = opens[token + 1]
                 if self.sign(found, "{"):
                     self._blocks[found] = self._after_else(found)

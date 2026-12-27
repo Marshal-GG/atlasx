@@ -262,6 +262,7 @@ class Reading:
         self.scopes = Scopes()
         self._seen: set[str] = set()
         self._closed: dict[int, int | None] = {}
+        self._around: list[int | None] | None = None
 
     def is_name(self, token: int, *words: str) -> bool:
         return self.kinds[token] == NAME and (not words or self.words[token] in words)
@@ -310,7 +311,12 @@ class Reading:
         return self._closed[token]
 
     def around(self) -> list[int | None]:
-        """The bracket that each token is in."""
+        """The bracket that each token is in, worked out once."""
+        if self._around is None:
+            self._around = self._find_around()
+        return self._around
+
+    def _find_around(self) -> list[int | None]:
         around: list[int | None] = []
         stack: list[int] = []
         for token in range(self.tokens.count):

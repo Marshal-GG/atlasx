@@ -674,7 +674,7 @@ file: src/atlasx/atlas.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
 expect: FAILED tests/test_atlas.py::test_an_unchanged_file_is_not_read_again
 --- old
-            if isinstance(entry, dict) and entry.get("sha1") == digest:
+            if digest is not None and entry.get("sha1") == digest:
 --- new
             if False:
 --- end
@@ -684,9 +684,9 @@ file: src/atlasx/atlas.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
 expect: FAILED tests/test_atlas.py::test_a_file_that_went_is_dropped
 --- old
-        done.dropped += sorted(set(before) - set(after))
+        done.dropped += sorted(set(old[section]) - set(done.index[section]))
+
 --- new
-        done.dropped += []
 --- end
 
 === atlas: an index of another format is read again
@@ -950,11 +950,13 @@ file: src/atlasx/atlas.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
 expect: FAILED tests/test_atlas.py::test_a_listed_file_that_cannot_be_read_is_left_out
 --- old
-                # Listed by git and gone from the disk: not there to describe.
-                continue
+    except OSError:
+        return None
+    entry = _ENTRIES
 --- new
-                # Listed by git and gone from the disk: not there to describe.
-                raise
+    except ZeroDivisionError:
+        return None
+    entry = _ENTRIES
 --- end
 
 === atlas: index --check writes nothing
@@ -3068,9 +3070,9 @@ file: src/atlasx/atlas.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_atlas.py
 expect: FAILED tests/test_javascript_atlas.py::test_a_name_that_cannot_be_written_is_left_out_of_the_index
 --- old
-            after[name] = {"sha1": digest, **(_writable(entry) if _HALF.search(data) else entry)}
+**(_writable(entry) if _HALF.search(data) else entry)}
 --- new
-            after[name] = {"sha1": digest, **entry}
+**entry}
 --- end
 
 === atlas: the rest of what holds such a name is kept
@@ -3775,9 +3777,9 @@ file: src/atlasx/dart.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
 expect: FAILED tests/test_dart.py::test_a_constructor_in_the_head_of_a_class_makes_its_fields
 --- old
-                if makes:
+            if makes and last is not None:
 --- new
-                if True:
+            if last is not None:
 --- end
 
 === dart: a comma between the types of a map ends nothing in the head
@@ -3785,9 +3787,15 @@ file: src/atlasx/dart.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
 expect: FAILED tests/test_dart.py::test_a_constructor_in_the_head_of_a_class_makes_its_fields
 --- old
-                token = (self.angles(token, _NEVER_IN_A_TYPE) or token + 1) - 1
+                    token = self.angles(token, _NEVER_IN_A_TYPE) or token + 1
+                    continue
+                if self.kinds[token] == NAME:
+                    makes
 --- new
-                pass
+                    token += 1
+                    continue
+                if self.kinds[token] == NAME:
+                    makes
 --- end
 
 === dart: the values of an enum are its members
@@ -4098,9 +4106,11 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_dart_names.py
 expect: FAILED tests/test_dart_names.py::test_a_member_went_with_its_class_though_another_class_has_one_called_so
 --- old
-(*self.qualname[:-1], self.word) if len(self.reader.SIGNS) > 1 else (self.word,)
+        return (*self.qualname[:-1], self.word)
+
 --- new
-(self.word,)
+        return (self.word,)
+
 --- end
 
 === names: other signs than a dot are read
@@ -9184,4 +9194,271 @@ expect: FAILED tests/test_rust.py::test_a_long_row_that_declares_is_read_once
         found.update(dict.fromkeys(run, found[at]))
 
 --- new
+--- end
+
+=== dart: a constructor in the head may have a name
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_constructor_in_the_head_may_have_a_name
+--- old
+            if self.words[made] != "new":
+
+--- new
+            if False:
+
+--- end
+
+=== dart: a constructor called new in the head has no name
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_constructor_in_the_head_may_have_a_name
+--- old
+            if self.words[made] != "new":
+
+--- new
+            if True:
+
+--- end
+
+=== dart: the brackets of a type in the head hold no field
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_the_type_of_what_the_head_takes_makes_no_field
+--- old
+                # The brackets of a type hold no name of a field: (int, int) pair
+                token = self.tokens.after(token)
+--- new
+                token += 1
+--- end
+
+=== dart: a factory without a name is no method
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_constructor_is_written_without_its_class
+--- old
+        if owner and self.is_name(token, "factory") and self.sign(token + 1, "("):
+--- new
+        if False:
+--- end
+
+=== dart: a factory without its class is a constructor
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_constructor_is_written_without_its_class
+--- old
+            made = makes if before is None else
+--- new
+            made = False if before is None else
+--- end
+
+=== dart: a mark may have types and a constructor
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_what_a_mark_is_made_of_is_passed
+--- old
+            token = self.angles(token, _NEVER_IN_A_TYPE) or token
+        if self.sign(token, "."):
+            token += 2
+        return
+--- new
+            token = self.angles(token, _NEVER_IN_A_TYPE) or token
+        return
+--- end
+
+=== names: a member goes with its class in Python
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
+expect: FAILED tests/test_names.py::test_a_member_went_with_its_class_though_another_class_has_one_called_so
+--- old
+        return (*self.qualname[:-1], self.word)
+
+--- new
+        if self.reader.SECTION == "python":
+            return (self.word,)
+        return (*self.qualname[:-1], self.word)
+
+--- end
+
+=== names: a member goes with its class in JavaScript
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_names.py
+expect: FAILED tests/test_javascript_names.py::test_a_member_went_with_its_class_though_another_class_has_one_called_so[src/shop.js]
+--- old
+        return (*self.qualname[:-1], self.word)
+
+--- new
+        if self.file.endswith(".js"):
+            return (self.word,)
+        return (*self.qualname[:-1], self.word)
+
+--- end
+
+=== names: a member goes with its class in TypeScript
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_names.py
+expect: FAILED tests/test_javascript_names.py::test_a_member_went_with_its_class_though_another_class_has_one_called_so[src/shop.ts]
+--- old
+        return (*self.qualname[:-1], self.word)
+
+--- new
+        if self.file.endswith(".ts"):
+            return (self.word,)
+        return (*self.qualname[:-1], self.word)
+
+--- end
+
+=== dart: an operator without brackets ends in its class
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_file_that_is_not_dart_says_why
+--- old
+                        if token >= end:
+                            raise self.unreadable(first, "a declaration does not end")
+
+--- new
+--- end
+
+=== workers: a small repository is read by one process
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_a_small_repository_starts_no_process
+--- old
+ if count > 1 else {}
+--- new
+ if count else {}
+--- end
+
+=== workers: no more processes than cores
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_a_small_repository_is_read_by_one_process
+--- old
+    return min(cores, size // FOR_EACH, MOST)
+--- new
+    return min(size // FOR_EACH, MOST)
+--- end
+
+=== workers: no more processes than one can feed
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_a_small_repository_is_read_by_one_process
+--- old
+    return min(cores, size // FOR_EACH, MOST)
+--- new
+    return min(cores, size // FOR_EACH)
+--- end
+
+=== workers: a program with atlasx inside starts itself no more
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_a_small_repository_is_read_by_one_process
+--- old
+ or getattr(sys, "frozen", False):
+--- new
+:
+--- end
+
+=== workers: a large repository is shared out
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_the_index_is_the_same_with_one_process_and_with_two
+--- old
+ if count > 1 else {}
+--- new
+ if False else {}
+--- end
+
+=== workers: each entry goes to its place
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_each_entry_comes_back_in_its_place
+--- old
+for at, entry in zip(piece, entries, strict=True)
+--- new
+for at, entry in zip(piece, reversed(entries), strict=True)
+--- end
+
+=== workers: what another did not find is looked for here
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_a_file_that_is_gone_is_left_out_by_all
+--- old
+                    if entry is not None
+
+--- new
+--- end
+
+=== workers: a process that ends leaves its files to this one
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_what_another_process_does_not_give_is_read_here[at once]
+--- old
+with contextlib.suppress(OSError, EOFError, ValueError, pickle.UnpicklingError):
+--- new
+with contextlib.suppress(ZeroDivisionError):
+--- end
+
+=== workers: a process that cannot start is done without
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_what_another_process_does_not_give_is_read_here[never starts]
+--- old
+                processes.append(_start())
+            except OSError:
+--- new
+                processes.append(_start())
+            except ZeroDivisionError:
+--- end
+
+=== workers: what goes wrong in a reader is raised
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_what_goes_wrong_in_a_reader_is_not_hidden
+--- old
+    if failed:
+        raise failed[0]
+
+--- new
+--- end
+
+=== workers: every process is as deep in calls as another
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_a_file_nested_too_deeply_for_one_is_so_for_all
+--- old
+        thread.start()
+        _wait_for([thread])
+
+--- new
+        thread.run()
+
+--- end
+
+=== workers: a repository's own modules are not taken for Python's
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_a_module_of_the_repository_is_not_taken_for_python_s_own
+--- old
+"-I", "-S", 
+--- new
+--- end
+
+=== workers: no process is waited for when the work is broken off
+file: src/atlasx/workers.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_workers.py
+expect: FAILED tests/test_workers.py::test_no_process_is_waited_for_when_the_work_is_broken_off
+--- old
+            process.kill()
+--- new
+            pass
+--- end
+
+=== atlas: a file with no SHA-1 in the index and gone is not kept
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py
+expect: FAILED tests/test_atlas.py::test_a_listed_file_that_cannot_be_read_is_left_out
+--- old
+if digest is not None and entry
+--- new
+if isinstance(entry, dict) and entry
 --- end

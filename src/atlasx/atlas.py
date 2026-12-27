@@ -31,6 +31,7 @@ from atlasx.check import (
 from atlasx.languages import READERS
 from atlasx.names import _name_in
 from atlasx.reader import Reader
+from atlasx.workers import read_all
 
 FORMAT = 4
 """The version of the index's layout.  An index of another version is read again from scratch."""
@@ -203,34 +204,53 @@ def refresh(root: Path, settings: Settings, write: bool = True) -> Refresh:
     docs = markdown_files(root, settings.exclude, tree)
 
     done = Refresh(empty())
-    for section, names, read in (
-        *((reader.SECTION, _held_by(reader, root, files), reader.entry) for reader in READERS),
-        ("docs", docs, _doc_entry),
-    ):
-        before = old[section]
-        after: dict[str, dict] = {}
+    held = {reader.SECTION: _held_by(reader, root, files) for reader in READERS} | {"docs": docs}
+    wanted: list[tuple[str, str]] = []
+    for section, names in held.items():
         for name in names:
-            try:
-                data = (root / name).read_bytes()
-            except OSError:
-                # Listed by git and gone from the disk: not there to describe.
-                continue
-            digest = hashlib.sha1(data, usedforsecurity=False).hexdigest()
-            entry = before.get(name)
-            if isinstance(entry, dict) and entry.get("sha1") == digest:
-                after[name] = entry
+            entry = old[section].get(name)
+            digest = _digest_of(root / name) if isinstance(entry, dict) else None
+            if digest is not None and entry.get("sha1") == digest:
+                done.index[section][name] = entry
                 done.kept += 1
-                continue
-            entry = read(name, data)
-            after[name] = {"sha1": digest, **(_writable(entry) if _HALF.search(data) else entry)}
+            else:
+                wanted.append((section, name))
+    for (section, name), entry in zip(wanted, read_all(root, wanted, read_one), strict=True):
+        # One that git lists and that is gone from the disk is not there to describe.
+        if entry is not None:
+            done.index[section][name] = entry
             done.read.append(name)
-        done.dropped += sorted(set(before) - set(after))
-        done.index[section] = dict(sorted(after.items()))
+    for section in SECTIONS:
+        done.dropped += sorted(set(old[section]) - set(done.index[section]))
+        done.index[section] = dict(sorted(done.index[section].items()))
 
     if write and (done.changed or render(old) != render(done.index)):
         save(path, done.index, root / DEFAULT_INDEX == path)
         done.written = True
     return done
+
+
+def _digest_of(path: Path) -> str | None:
+    """The SHA-1 of the file at [path], or None when it cannot be read."""
+    try:
+        return _digest(path.read_bytes())
+    except OSError:
+        return None
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha1(data, usedforsecurity=False).hexdigest()
+
+
+def read_one(root: Path, section: str, name: str) -> dict | None:
+    """The entry that [section] of the index holds for the file [name] of [root], with the SHA-1 of
+    the bytes it was read from, or None when the file cannot be read."""
+    try:
+        data = (root / name).read_bytes()
+    except OSError:
+        return None
+    entry = _ENTRIES[section](name, data)
+    return {"sha1": _digest(data), **(_writable(entry) if _HALF.search(data) else entry)}
 
 
 def _writable(entry: dict) -> dict:
@@ -289,6 +309,10 @@ def _doc_entry(name: str, data: bytes) -> dict:
     text = data.decode("utf-8", "replace")
     paths, names = cited(name, text)
     return {"names": names, "paths": paths}
+
+
+_ENTRIES = {reader.SECTION: reader.entry for reader in READERS} | {"docs": _doc_entry}
+"""What reads a file for each section."""
 
 
 def cited(doc: str, text: str) -> tuple[list[list], list[list]]:

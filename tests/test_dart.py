@@ -118,6 +118,94 @@ extension type Rates(Map<String, int> held) {}
     ]
 
 
+def test_a_constructor_in_the_head_may_have_a_name():
+    text = """\
+extension type const OrderId._(int id) {}
+extension type Rates<T>.of(Map<String, T> held) {}
+class Ledger<T>.empty(final int rows) { Ledger(); }
+class const Book.new(final int pages);
+enum Coin.worth(final int cents) { one.worth(1); }
+class Alias.plain;
+"""
+    assert defined(text) == [
+        "type OrderId",
+        "constructor OrderId._",
+        "field OrderId.id",
+        "type Rates",
+        "constructor Rates.of",
+        "field Rates.held",
+        "class Ledger",
+        "constructor Ledger.empty",
+        "field Ledger.rows",
+        "class Book",
+        "field Book.pages",
+        "enum Coin",
+        "constructor Coin.worth",
+        "field Coin.cents",
+        "field Coin.one",
+        "class Alias",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("takes", "field"),
+    [
+        ("(double ascent, double descent)? both", "both"),
+        ("(int, int) _bits", "_bits"),
+        ("Offset Function(Offset) apply", "apply"),
+        ("({int rows, int pages}) size", "size"),
+        ("int apply(int row)", "apply"),
+        ("@Kept(total) Map<int, List<int>> held", "held"),
+    ],
+)
+def test_the_type_of_what_the_head_takes_makes_no_field(takes, field):
+    assert defined(f"extension type Rates({takes});") == ["type Rates", f"field Rates.{field}"]
+    assert defined(f"class Rates(int a, {{required final {takes} = (b, c), int d}});") == [
+        "class Rates",
+        f"field Rates.{field}",
+    ]
+
+
+def test_a_constructor_is_written_without_its_class():
+    text = """\
+class Ledger {
+  factory({String? path}) { return Ledger._(); }
+  factory(Set<String> options) => Ledger._();
+  const factory(int a) = Other;
+  new(int a);
+  const new(this.b);
+  factory parse(String text) => Ledger._();
+  const factory of(int a) = Other;
+  new read(String text) : b = 1;
+  factory Ledger.from(int a) => Ledger._();
+  int factory() => 1;
+}
+"""
+    assert defined(text) == [
+        "class Ledger",
+        "constructor Ledger.parse",
+        "constructor Ledger.of",
+        "constructor Ledger.read",
+        "constructor Ledger.from",
+        "method Ledger.factory",
+    ]
+
+
+@pytest.mark.parametrize(
+    "mark",
+    ["@old", "@Kept(1)", "@a.Kept.of(1)", "@Kept<int>(1)", "@Kept<int>.of()", "@a.Kept<int>.of(1)"],
+)
+def test_what_a_mark_is_made_of_is_passed(mark):
+    text = f"{mark} class Ledger {{ {mark} {mark} int rows; }}\nenum Coin {{ {mark} one, two }}"
+    assert defined(text) == [
+        "class Ledger",
+        "field Ledger.rows",
+        "enum Coin",
+        "field Coin.one",
+        "field Coin.two",
+    ]
+
+
 def test_the_values_of_an_enum_come_before_its_members():
     text = "enum Coin { @old one(1), two<int>(2), three.big(); const Coin(this.of); final int of; }"
     assert defined(text) == [
@@ -252,6 +340,7 @@ def test_what_a_program_wrote_is_left_out(path, text):
         ("final a = 1", "line 1: 'the end' is not read in a declaration"),
         ("class A { f() ", "line 1: { is never closed"),
         ("f(int x)", "line 1: a declaration does not end"),
+        ("class A {\n  int operator +;\n}\nint b;", "line 2: a declaration does not end"),
         ("\n{{name}}", "line 2: '{' is not read in a declaration"),
         ("class A", "line 1: class has no body"),
     ],

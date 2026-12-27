@@ -100,6 +100,16 @@ def test_a_name_whose_word_is_anywhere_but_the_docs_is_not_reported(tmp_path, wh
     assert named(tmp_path) == []
 
 
+@pytest.mark.parametrize("file", ["src/shop.js", "src/shop.ts"])
+def test_a_member_went_with_its_class_though_another_class_has_one_called_so(tmp_path, file):
+    shop = "export class Ledger {\n  post() {}\n}\n"
+    repository(tmp_path, {file: shop, "README.md": "`Ledger.post`\n"})
+    write(tmp_path, {file: shop.replace("Ledger", "Book")})
+    assert named(tmp_path) == [(1, "Ledger.post", file)]
+    write(tmp_path, {"src/main.js": "make('Ledger');\n"})
+    assert named(tmp_path) == []
+
+
 def test_a_word_in_a_comment_or_another_doc_does_not_keep_a_name(tmp_path):
     repository(tmp_path, {"src/shop.js": SHOP, "README.md": "`refund`\n"})
     write(

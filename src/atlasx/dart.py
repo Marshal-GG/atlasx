@@ -137,21 +137,24 @@ class _File(Reading):
                 continue
             marks = []
             while self.sign(token, "@"):
-                token += 1
-                mark = token
-                while self.sign(token + 1, "."):
-                    token += 2
-                marks.append(self.words[mark])
-                token += 1
-                if self.sign(token, "<"):
-                    token = self.angles(token, _NEVER_IN_A_TYPE) or token
-                if self.sign(token, "("):
-                    token = self.tokens.after(token)
+                marks.append(self.words[token + 1])
+                token = self._mark(token)
             before = len(self.defines)
             token = self._declaration(token, end, owner)
             if marks and len(self.defines) > before:
                 name = self.defines[before][0]
                 self.annotated += [(mark, name) for mark in marks]
+
+    def _mark(self, token: int) -> int:
+        """The token after the mark at [token]: ``@old``, ``@a.B(1)`` or ``@Kept<int>.named()``."""
+        token += 2
+        while self.sign(token, "."):
+            token += 2
+        if self.sign(token, "<"):
+            token = self.angles(token, _NEVER_IN_A_TYPE) or token
+        if self.sign(token, "."):
+            token += 2
+        return self.tokens.after(token) if self.sign(token, "(") else token
 
     def _declaration(self, token: int, end: int, owner: str) -> int:
         """Read the declaration that starts at [token]; where the next starts."""
@@ -164,11 +167,16 @@ class _File(Reading):
         if owner and self.is_name(token, "this") and self.sign(token + 1, "{", ":", ";"):
             # The body of the constructor in the head.
             return self._body(token + 1, end)
-        fixed = False
+        fixed = makes = False
         while self.is_name(token, *_MODIFIERS) and self._goes_on(token + 1):
             fixed = fixed or self.words[token] in ("const", "final")
+            makes = makes or self.words[token] == "factory"
             token += 1
-        return self._declarator(token, end, owner, fixed)
+        if owner and self.is_name(token, "factory") and self.sign(token + 1, "("):
+            # factory(int total) => ...; is the constructor without a name.
+            self.declared.add(token)
+            return self._body(self.tokens.after(token + 1), end)
+        return self._declarator(token, end, owner, fixed, makes=makes)
 
     def _goes_on(self, token: int) -> bool:
         """Whether [token] may start what a modifier before it is for."""
@@ -267,7 +275,10 @@ class _File(Reading):
         takes = body
         if self.sign(takes, "<"):
             takes = self.angles(takes, _NEVER_IN_A_TYPE) or takes
-        if self.sign(takes, "."):
+        made = None
+        if self.sign(takes, ".") and self.sign(takes + 2, "("):
+            # class Ledger.empty(final int total);
+            made = takes + 1
             takes += 2
         while not self.sign(body, "{", ";"):
             if body >= end:
@@ -280,6 +291,10 @@ class _File(Reading):
         called = self.words[name]
         self.define(called, kind, name)
         before = len(self.defines)
+        if made is not None:
+            self.declared.add(made)
+            if self.words[made] != "new":
+                self.define(f"{called}.{self.words[made]}", "constructor", made)
         if self.sign(takes, "("):
             self._taken(called, takes, kind == "type")
         if self.sign(body, ";"):
@@ -297,28 +312,30 @@ class _File(Reading):
     def _taken(self, name: str, opening: int, every: bool) -> None:
         """Define the fields that the constructor in the head of [name] makes: those written with
         ``final`` or ``var``, or [every] one."""
-        makes = every
-        token = opening
-        while token < self.tokens.closing[opening]:
-            token += 1
-            if self.sign(token, "<"):
-                token = (self.angles(token, _NEVER_IN_A_TYPE) or token + 1) - 1
-            elif self.is_name(token, "final", "var"):
-                makes = True
-            elif self.sign(token, ",", ")", "]", "}", "=") and self.kinds[token - 1] == NAME:
-                if makes:
-                    self.define(f"{name}.{self.words[token - 1]}", "field", token - 1)
-                makes = every
+        token, closing = opening + 1, self.tokens.closing[opening]
+        while token < closing:
+            if self.sign(token, "{", "["):
+                # What may be left out: {required final int total}
+                self._taken(name, token, every)
+            makes, last = every, None
+            while token < closing and not self.sign(token, ",", "="):
+                if self.sign(token, "<"):
+                    token = self.angles(token, _NEVER_IN_A_TYPE) or token + 1
+                    continue
+                if self.kinds[token] == NAME:
+                    makes = makes or self.words[token] in ("final", "var")
+                    last = token
+                # The brackets of a type hold no name of a field: (int, int) pair
+                token = self.tokens.after(token)
+            if makes and last is not None:
+                self.define(f"{name}.{self.words[last]}", "field", last)
+            token = self._value(token, closing) + 1
 
     def _values(self, name: str, token: int, closing: int) -> int:
         """Define the values of the enum [name]; where its members start."""
         while token < closing and not self.sign(token, ";"):
             while self.sign(token, "@"):
-                token += 2
-                while self.sign(token, "."):
-                    token += 2
-                if self.sign(token, "("):
-                    token = self.tokens.after(token)
+                token = self._mark(token)
             if self.kinds[token] != NAME:
                 raise self.not_read(token)
             self.define(f"{name}.{self.words[token]}", "field", token)
@@ -349,8 +366,11 @@ class _File(Reading):
             token = self.tokens.after(token)
         return token + 1
 
-    def _declarator(self, token: int, end: int, owner: str, fixed: bool, kind: str = "") -> int:
-        """Read the function, accessor or variables whose type or name is at [token]."""
+    def _declarator(
+        self, token: int, end: int, owner: str, fixed: bool, kind: str = "", makes: bool = False
+    ) -> int:
+        """Read the function, accessor or variables whose type or name is at [token], or what
+        [makes] one of the class."""
         name: int | None = None
         before: int | None = None
         """The name before a dot: a class, or what a library's names are written after."""
@@ -368,6 +388,8 @@ class _File(Reading):
                 if word == "operator" and kind_after == SIGN and after not in ("=", ";", ","):
                     while not self.sign(token + 1, "("):
                         token += 1
+                        if token >= end:
+                            raise self.unreadable(first, "a declaration does not end")
                     return self._body(self.tokens.after(token + 1), end)
                 accesses = word in ("get", "set") and kind_after == NAME
                 if accesses and after not in ("async", "sync"):
@@ -408,7 +430,7 @@ class _File(Reading):
             # What an extension without a name adds: nothing can be written before it.
             path = ""
         if self.sign(token, "("):
-            made = before is not None and self.words[before] == owner
+            made = makes if before is None else self.words[before] == owner
             if owner and before is None and self.is_name(name - 1, "new"):
                 # new named(this.total);
                 made, before = True, name - 1
@@ -421,7 +443,7 @@ class _File(Reading):
             elif path:
                 kinds = ("constructor" if made else "method") if owner else "function"
                 self.define(path, (accessor and accessor + "ter") or kind or kinds, name)
-                if made:
+                if made and before is not None:
                     self.declared.add(before)
             else:
                 self.declared.add(name)

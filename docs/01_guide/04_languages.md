@@ -50,8 +50,9 @@ of the atlas names such files. A file that a program wrote is left out.
 
 - **Definitions**: classes, mixins, enums, extensions, extension types and typedefs; functions,
   getters, setters, constants and variables at the top of a file; and methods, fields, accessors
-  and named constructors as `Ledger.post`. An operator and what an extension without a name adds
-  are left out, as no doc can name them.
+  and named constructors as `Ledger.post`, also one in the head of the class or written without
+  the class's name, as `factory post()`. An operator and what an extension without a name adds are
+  left out, as no doc can name them.
 - **Imports**: a relative path, and `package:shop/cart.dart` where a `pubspec.yaml` in the
   repository says `name: shop`. When two folders have the same name, only their own files reach
   them by it. `export`, `show`, `hide`, `as` and imports under a condition are followed. A file and

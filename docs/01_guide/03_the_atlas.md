@@ -74,7 +74,12 @@ changed, and drops those that went. So you never need to rebuild it, and an answ
 the files as they are. `atlasx index` does the same and says what it read; `atlasx index --check`
 writes nothing and exits with 1 when the index on disk is out of date, if you commit it.
 
-The same files always give the same index, byte for byte, on any computer.
+When there is much to read, as the first time in a large repository, several processes share it:
+one for each core of your computer, and sixteen at most. A small repository, with less than two
+million bytes to read, is read by one.
+
+The same files always give the same index, byte for byte, on any computer and with any number of
+processes.
 
 ## How it reads the code
 

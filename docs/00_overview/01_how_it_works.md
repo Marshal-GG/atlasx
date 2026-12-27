@@ -144,7 +144,8 @@ be told apart, so atlasx compares two versions of the code:
 4. **A name that moved is not reported.** A name still defined or imported anywhere in the
    repository's Python code now, under any module or class, or the name of a module or package
    there, counts as present. So does a name that code in another language defines, and a name in a
-   file that cannot be read.
+   file that cannot be read. Of a method, `Class.method`, both words must be present: another class
+   may well have a method called the same.
 5. **Each code span in the live docs is matched** against the names that went: the docs atlasx
    already checks, less the records of the past (below) and those `names-exclude` names, outside
    code blocks and lines with the ignore marker.

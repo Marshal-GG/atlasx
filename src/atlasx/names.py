@@ -116,8 +116,8 @@ class _Gone:
     @property
     def words(self) -> tuple[str, ...]:
         """The words that must all be there for the name to be: of ``Ledger.post``, both, as
-        another class may have a ``post``.  In Python and JavaScript, the last alone."""
-        return (*self.qualname[:-1], self.word) if len(self.reader.SIGNS) > 1 else (self.word,)
+        another class may have a ``post``."""
+        return (*self.qualname[:-1], self.word)
 
 
 def check_names(

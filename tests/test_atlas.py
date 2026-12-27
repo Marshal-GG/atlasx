@@ -357,3 +357,9 @@ def test_a_listed_file_that_cannot_be_read_is_left_out(tmp_path):
     except OSError:
         pytest.skip("cannot make a symbolic link here")
     assert list(build(tmp_path).index["python"]) == ["app.py"]
+    # Nor is one that somebody wrote into the index by hand.
+    index = tmp_path / atlas.DEFAULT_INDEX
+    held = json.loads(index.read_text(encoding="utf-8"))
+    held["python"]["gone.py"] = {"defines": []}
+    index.write_text(json.dumps(held), encoding="utf-8")
+    assert list(build(tmp_path).index["python"]) == ["app.py"]

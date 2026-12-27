@@ -66,6 +66,13 @@ moved. So an answer never comes from an index older than the files, and you neve
 to rebuild it. `atlasx index` does the same and prints what it found; `atlasx index --check` exits 1
 when the index on disk is out of date, for anyone who commits it.
 
+Nearly all the time of a first index goes into reading the code. So when there are two million
+bytes to read or more, `src/atlasx/workers.py` shares the files out among other processes of the
+same Python, the largest files first and a few at a time. An entry comes from its file's bytes
+alone, and the entries are put back in the order of the files, so nothing in the index tells how
+many processes made it. What another process cannot give, because it did not start or was ended, is
+read by the first.
+
 ## How a question is answered
 
 - **Modules.** A file's module is its path from the first folder above it that is not a package

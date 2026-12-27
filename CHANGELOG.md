@@ -40,10 +40,14 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 - Java, in the atlas and in `atlasx check --since`, by package, with static imports.
 - C and C++, in the atlas and in `atlasx check --since`: a name leads over what a file includes to
   the file that defines it.
+- The first index of a large repository is made by several processes at once, one for each core and
+  sixteen at most. What it holds is the same, byte for byte.
 - A doc may write `Ledger::post`, `Ledger#post` or `ledger!` for what the languages that atlasx
   reads besides Python and JavaScript define.
 - With `--since`, a name that went from Python code and that JavaScript or TypeScript code defines
   now is not reported.
+- With `--since`, a method such as `Ledger.post` is also reported when its class went and another
+  class has a `post`, in Python, JavaScript and TypeScript.
 - With `--since`, your own git settings for `git grep`, such as `grep.lineNumber`, no longer change
   what is reported.
 - With `--since`, lists of breaking changes, notes in `.changeset`, and changelogs and release notes
