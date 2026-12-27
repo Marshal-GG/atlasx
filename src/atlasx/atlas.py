@@ -30,6 +30,7 @@ from atlasx.check import (
 )
 from atlasx.languages import READERS
 from atlasx.names import _name_in
+from atlasx.reader import Reader
 
 FORMAT = 4
 """The version of the index's layout.  An index of another version is read again from scratch."""
@@ -173,6 +174,22 @@ def render(index: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _held_by(reader: Reader, root: Path, files: list[str]) -> list[str]:
+    """The [files] of [root] that the index holds for [reader].
+
+    A link to another file of the repository is not one more file, as when a Swift package
+    gathers its sources in one folder; for Python and JavaScript it counts, as it always did.
+    """
+    held = [name for name in files if reader.indexed(name)]
+    if len(reader.SIGNS) == 1:
+        return held
+    return [
+        name
+        for name in held
+        if not (root / name).is_symlink() or not (root / name).resolve().is_relative_to(root)
+    ]
+
+
 def refresh(root: Path, settings: Settings, write: bool = True) -> Refresh:
     """Bring the index of [root] up to date with its files, and write it unless [write] is False.
 
@@ -187,10 +204,7 @@ def refresh(root: Path, settings: Settings, write: bool = True) -> Refresh:
 
     done = Refresh(empty())
     for section, names, read in (
-        *(
-            (reader.SECTION, [name for name in files if reader.indexed(name)], reader.entry)
-            for reader in READERS
-        ),
+        *((reader.SECTION, _held_by(reader, root, files), reader.entry) for reader in READERS),
         ("docs", docs, _doc_entry),
     ):
         before = old[section]

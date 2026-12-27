@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 HOLDS_NAMES = frozenset(
-    {"class", "enum", "extension", "interface", "mixin", "module", "namespace", "object"}
+    {"actor", "class", "enum", "extension", "interface", "mixin", "module", "namespace", "object"}
     | {"protocol", "struct", "trait", "type", "union"}
 )
 """The kinds of definition that hold names of their own, written after them with a dot."""

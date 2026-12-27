@@ -204,6 +204,10 @@ class Atlas:
             return True
         if not prefix or written in reader.prefixes(file):
             return True
+        # The names of a namespace may be in one file and in none of its folders.
+        space = self.code[file].get("spaces", {}).get(definition.parts[0], "")
+        if written in tails(space.split("::")):
+            return True
         # The name of a crate or a package is in no path.
         module = self.modules[file].split(reader.SEPARATOR) if reader.FOLLOWED else ()
         return written in tails(module)

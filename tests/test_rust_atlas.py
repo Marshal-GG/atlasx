@@ -270,6 +270,7 @@ def test_the_macros_of_a_crate_need_no_import(tmp_path):
     assert set(users(tmp_path, "add!")) == {"src/app.rs"}
     assert set(users(tmp_path, "total")) == {"src/app.rs", "sums/src/other.rs"}
     assert users(tmp_path, "macros::twice") == {}
+    assert "src/c.rs" not in users(tmp_path, "b::twice")
 
 
 def test_what_an_inline_module_gives_is_found_by_the_file_s_own_name(tmp_path):

@@ -157,7 +157,7 @@ page with it.
 ## The atlas
 
 atlasx also keeps a map of your code and docs, to ask before you change something. It reads Python,
-JavaScript, TypeScript, Dart, Rust, Kotlin and Go:
+JavaScript, TypeScript, Dart, Rust, Kotlin, Go, Swift, Java, C and C++:
 
 ```sh
 atlasx find Ledger.balance        # where is it defined?

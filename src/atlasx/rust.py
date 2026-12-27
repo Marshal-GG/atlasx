@@ -123,6 +123,7 @@ class _File(Reading):
         if not uses:
             return
         self._around_each = self.around()
+        self._firsts: dict[tuple[tuple[str, ...], str], dict[int, int]] = {}
         self._scope_of_each = [""] * tokens.count
         for first, last, scope in self._ranges:
             self._scope_of_each[first:last] = [scope] * (last - first)
@@ -558,17 +559,32 @@ class _File(Reading):
             if word == "let":
                 self._let(token)
             elif word == "for" and not self.sign(token + 1, "<"):
-                at = token + 1
-                while not self.is_name(at, "in") and not self.sign(at, "{", ";"):
-                    if self.kinds[at] == END or at in self.tokens.opening:
-                        break
-                    at = self.tokens.after(at)
+                at = self._first(token + 1, "{", ";", name="in")
                 if self.is_name(at, "in"):
                     self._bind(token + 1, at, at, self._end_around(token))
             elif word == "match":
                 self._match(token)
             elif word in _HOLDERS:
                 self._takes(token)
+
+    def _first(self, at: int, *signs: str, name: str = "") -> int:
+        """The first of [signs], or [name], from [at] on, or where the bracket around it closes."""
+        found = self._firsts.setdefault((signs, name), {})
+        run = []
+        while at not in found:
+            run.append(at)
+            if (
+                self.kinds[at] == END
+                or at in self.tokens.opening
+                or self.sign(at, *signs)
+                or self.is_name(at, name)
+            ):
+                found[at] = at
+                break
+            at = self.tokens.after(at)
+        # What was passed on the way has the same answer: a long row is read once.
+        found.update(dict.fromkeys(run, found[at]))
+        return found[at]
 
     def _end_around(self, token: int) -> int:
         """Where the bracket that [token] is in closes."""
@@ -593,16 +609,10 @@ class _File(Reading):
             self.declared.add(token)
 
     def _let(self, token: int) -> None:
-        at = token + 1
-        while not self.sign(at, "=", ";", ":"):
-            if self.kinds[at] == END or at in self.tokens.opening:
-                return
-            at = self.tokens.after(at)
-        stop = at
-        while not self.sign(at, ";", "{"):
-            if self.kinds[at] == END or at in self.tokens.opening:
-                break
-            at = self.tokens.after(at)
+        stop = self._first(token + 1, "=", ";", ":")
+        if not self.sign(stop, "=", ";", ":"):
+            return
+        at = self._first(stop, ";", "{")
         self._bind(token + 1, stop, at, self._end_around(token))
 
     def _match(self, token: int) -> None:
@@ -638,17 +648,10 @@ class _File(Reading):
             return
         if self.kinds[before] == NAME and self.words[before] not in _BEFORE_A_CLOSURE:
             return
-        at = start = token + 1
-        while not self.sign(at, "|"):
-            if self.kinds[at] == END or at in self.tokens.opening or self.sign(at, ";", "=>"):
-                return
-            at = self.tokens.after(at)
-        ends = at + 1
-        while ends < self.tokens.count and ends not in self.tokens.opening:
-            if self.sign(ends, ",", ";"):
-                break
-            ends = self.tokens.after(ends)
-        self._arguments(start, at, ends)
+        start = token + 1
+        at = self._first(start, "|", ";", "=>")
+        if self.sign(at, "|"):
+            self._arguments(start, at, self._first(at + 1, ",", ";"))
 
     def _arguments(self, start: int, stop: int, last: int) -> None:
         """Note what is taken between [start] and [stop]: patterns, each with its type or not."""
@@ -1512,7 +1515,7 @@ class _Linker:
         files = self.macros[module[0]].get(called, set())
         if name in files or len(files) > 1:
             return []
-        for file in files:
+        for file in sorted(files):
             return [(self.places[file][0], called)]
         for alias, (path, _) in self.named[module[0], ()].items():
             if path == ["", alias]:

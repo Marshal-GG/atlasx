@@ -3,7 +3,7 @@ tests."""
 
 import pytest
 
-from atlasx import rust
+from atlasx import rust, scanner
 
 
 def entry(text: str, path: str = "src/shop.rs") -> dict:
@@ -312,6 +312,20 @@ def test_a_name_that_a_function_declares_is_not_one_from_outside(text):
 )
 def test_a_name_from_outside_is_used(text):
     assert "total" in entry(text)["uses"]
+
+
+@pytest.mark.parametrize("row", ["let ", "for a ", "move | "])
+def test_a_long_row_that_declares_is_read_once(monkeypatch, row):
+    seen = []
+    after = scanner.Tokens.after
+    monkeypatch.setattr(
+        scanner.Tokens, "after", lambda self, token: seen.append(token) or after(self, token)
+    )
+    assert entry("fn f() { " + row * 500 + "}\nfn g() {}")["defines"] == [
+        ["f", "function", 1],
+        ["g", "function", 2],
+    ]
+    assert len(seen) < 5000
 
 
 def test_a_type_that_a_declaration_takes_is_no_other():

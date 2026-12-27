@@ -35,6 +35,11 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 - Kotlin, in the atlas and in `atlasx check --since`, by package, so that files which see each other
   without an import are known to depend on each other.
 - Go, in the atlas and in `atlasx check --since`, by package and by the path of its `go.mod`.
+- Swift, in the atlas and in `atlasx check --since`, by the modules that `Package.swift` lists or
+  that files import, with what extensions add.
+- Java, in the atlas and in `atlasx check --since`, by package, with static imports.
+- C and C++, in the atlas and in `atlasx check --since`: a name leads over what a file includes to
+  the file that defines it.
 - A doc may write `Ledger::post`, `Ledger#post` or `ledger!` for what the languages that atlasx
   reads besides Python and JavaScript define.
 - With `--since`, a name that went from Python code and that JavaScript or TypeScript code defines

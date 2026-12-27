@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from atlasx import dart, go, javascript, kotlin, python, rust
+from atlasx import c, dart, go, java, javascript, kotlin, python, rust, swift
 from atlasx.reader import Reader
 
-READERS: tuple[Reader, ...] = (python, javascript, dart, rust, kotlin, go)
+READERS: tuple[Reader, ...] = (python, javascript, dart, rust, kotlin, go, swift, java, c)
 
 
 EVERY = tuple(language for reader in READERS for language in reader.LANGUAGES)
