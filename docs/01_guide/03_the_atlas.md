@@ -1,7 +1,7 @@
 # The atlas
 
 <!-- atlasx: describes
-  src/atlasx/atlas.py src/atlasx/questions.py src/atlasx/mcp.py
+  src/atlasx/atlas.py src/atlasx/workers.py src/atlasx/questions.py src/atlasx/mcp.py
   src/atlasx/python.py src/atlasx/javascript.py
 -->
 
