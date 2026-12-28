@@ -129,9 +129,9 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_a_file_deleted_but_not_yet_committed_is_missing
 --- old
-            if name in deleted:
-                continue
+            self._hold(name for name in listed if name not in deleted)
 --- new
+            self._hold(listed)
 --- end
 
 === the line filter keeps reference definitions
@@ -241,9 +241,9 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_git_paths_reject_case_mismatches_even_on_case_insensitive_disks
 --- old
-        if relative.casefold() in self.casefolded_paths:
-            return False
+        if relative.casefold() in self.casefolded_paths or relative in self.unadded:
 --- new
+        if relative in self.unadded:
 --- end
 
 === a new release the pins have not caught up with
@@ -385,9 +385,9 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_a_name_that_moved_to_another_file_is_not_reported
 --- old
-    command = ["grep", "-w", "-E", "--untracked", *options, "-e", any_of_them, "--", *files]
+    return "--cached" if staged else "--untracked"
 --- new
-    command = ["grep", "-w", "-E", *options, "-e", any_of_them, "--", *files]
+    return "--cached" if staged else "--no-untracked"
 --- end
 
 === names: a file elsewhere that cannot be read still counts as defining
@@ -539,9 +539,9 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_code_blocks_ignored_lines_and_excluded_docs_are_skipped
 --- old
-    for doc in markdown_files(root, excludes):
+    for doc in markdown_files(root, excludes, tree):
 --- new
-    for doc in markdown_files(root, ()):
+    for doc in markdown_files(root, (), tree):
 --- end
 
 === names: a folder inside a repository reads its own files at the base
@@ -550,8 +550,10 @@ cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py
 expect: FAILED tests/test_names.py::test_a_folder_inside_a_repository_can_be_checked
 --- old
     prefix = (_git(root, "rev-parse", "--show-prefix") or "").strip()
+    sources = _blobs(
 --- new
     prefix = ""
+    sources = _blobs(
 --- end
 
 === names: compared from where the branches meet
@@ -2289,7 +2291,7 @@ file: src/atlasx/names.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_names.py
 expect: FAILED tests/test_javascript_names.py::test_a_file_called_after_what_it_defines_is_not_a_member_of_it
 --- old
-        if held and (not reader.CAUTIOUS or (root / path).exists()):
+        if held and (not reader.CAUTIOUS or tree.staged or (root / path).exists()):
 --- new
         if held:
 --- end
@@ -3588,9 +3590,9 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_only_the_links_of_a_record_are_checked
 expect: FAILED tests/test_check.py::test_only_the_links_of_a_record_are_checked
 --- old
-    findings, total = check(root, excludes, links_only, records, path_roots, others)
+        root, excludes, links_only, records, path_roots, others, known.tree, docs
 --- new
-    findings, total = check(root, excludes, links_only, (), path_roots, others)
+        root, excludes, links_only, (), path_roots, others, known.tree, docs
 --- end
 
 === a folder that only a build makes is asked of as a folder

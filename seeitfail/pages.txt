@@ -241,7 +241,7 @@ file: src/atlasx/pages.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_only_what_is_staged_is_compared
 expect: FAILED tests/test_pages.py::test_only_what_is_staged_is_compared
 --- old
-        rewritten = self._rewritten(changed, base, staged=since is None)
+        rewritten = self._rewritten(changed, base, staged)
 --- new
         rewritten = self._rewritten(_changed(self.root, "HEAD"), base, staged=False)
 --- end
@@ -251,13 +251,13 @@ file: src/atlasx/pages.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_merge_is_not_compared_as_its_commits_were
 expect: FAILED tests/test_pages.py::test_a_merge_is_not_compared_as_its_commits_were
 --- old
-"MERGE_HEAD") is not None:
+            if len(parents(self.root)) > 1:
 --- new
-"MERGE_HEAD") == "":
+            if len(parents(self.root)) > 2:
 --- end
 
 === a git that fails stops the comparison
-file: src/atlasx/pages.py
+file: src/atlasx/git.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_git_that_fails_stops_the_comparison
 expect: FAILED tests/test_pages.py::test_a_git_that_fails_stops_the_comparison
 --- old

@@ -12,6 +12,7 @@ from __future__ import annotations
 import posixpath
 import re
 import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -20,6 +21,7 @@ from atlasx.check import (
     _CODE,
     IGNORE_MARKER,
     TEST_DATA,
+    Tree,
     _excluded,
     _fenced,
     _plain,
@@ -27,6 +29,7 @@ from atlasx.check import (
     is_test_data,
     markdown_files,
 )
+from atlasx.git import RevisionError, _blobs, _git, parents
 from atlasx.languages import READERS, reader_of
 from atlasx.reader import Reader
 
@@ -79,10 +82,6 @@ def about_the_past(doc: str) -> bool:
         if word in PAST_DOC_NAMES or any(piece in word for piece in PAST_DOC_PARTS):
             return True
     return False
-
-
-class RevisionError(Exception):
-    """The revision given to compare with cannot be used."""
 
 
 @dataclass(frozen=True)
@@ -157,7 +156,66 @@ def check_names(
     """
     root = root.resolve()
     base = _base(root, since)
-    gone = _gone_names(root, base, tests)
+    return _names_since(root, base, excludes, names_excludes, index, tests, Tree(root))
+
+
+def check_staged_names(
+    root: Path,
+    excludes: tuple[str, ...],
+    names_excludes: tuple[str, ...] = (),
+    index: str = "",
+    tests: tuple[str, ...] = (),
+    tree: Tree | None = None,
+) -> list[NameFinding]:
+    """The same for the commit being made, which is what [tree] holds.
+
+    A merge is compared with each side it joins.  A name that one side had lost already, while
+    that side's doc went on naming it, is no fault of the merge.
+    """
+    root = root.resolve()
+    tree = tree or Tree(root, staged=True)
+    sides = {
+        side: _names_since(root, side, excludes, names_excludes, index, tests, tree)
+        for side in parents(root)
+    }
+    found = sorted({finding for each in sides.values() for finding in each}, key=_place)
+    if len(sides) == 1 or not found:
+        return found
+    docs = sorted({finding.doc for finding in found})
+    prefix = (_git(root, "rev-parse", "--show-prefix") or "").strip()
+    stale: set[tuple[str, str]] = set()
+    for side, lost in sides.items():
+        # What the side itself still defined is gone only now, though its docs named it.
+        its_own = {(finding.doc, finding.target) for finding in lost}
+        texts = _blobs(root, [f"{side}:{prefix}{doc}" for doc in docs])
+        for doc, blob in zip(docs, texts, strict=True):
+            for _, span in _code_spans((blob or b"").decode("utf-8", "replace")):
+                named = (doc, _name_in(span) or "")
+                if named not in its_own:
+                    stale.add(named)
+    kept: dict[tuple[str, int, str], NameFinding] = {}
+    for finding in found:
+        if (finding.doc, finding.target) not in stale:
+            kept.setdefault(_place(finding), finding)
+    return list(kept.values())
+
+
+def _place(finding: NameFinding) -> tuple[str, int, str]:
+    return finding.doc, finding.line, finding.target
+
+
+def _names_since(
+    root: Path,
+    base: str,
+    excludes: tuple[str, ...],
+    names_excludes: tuple[str, ...],
+    index: str,
+    tests: tuple[str, ...],
+    tree: Tree,
+) -> list[NameFinding]:
+    """The places in the docs of [tree] that name what the code defined at the commit [base] and
+    defines no longer."""
+    gone = _gone_names(root, base, tests, tree)
     if not gone:
         return []
     by_last: dict[str, list[_Gone]] = {}
@@ -167,12 +225,12 @@ def check_names(
     classes = [entry for entry in gone if entry.is_class]
 
     cited: list[tuple[str, int, str, _Gone]] = []
-    for doc in markdown_files(root, excludes):
+    for doc in markdown_files(root, excludes, tree):
         if about_the_past(doc) or is_test_data(doc):
             continue
         if _excluded(doc, names_excludes):
             continue
-        for number, span in _code_spans(root / doc):
+        for number, span in _code_spans(tree.text(doc) or ""):
             name = _name_in(span)
             if name is None:
                 continue
@@ -189,6 +247,7 @@ def check_names(
             reader,
             index,
             base,
+            tree,
         )
         for reader in READERS
     }
@@ -223,12 +282,11 @@ def _base(root: Path, since: str) -> str:
     return meeting.strip()
 
 
-def _gone_names(root: Path, base: str, tests: tuple[str, ...]) -> list[_Gone]:
+def _gone_names(root: Path, base: str, tests: tuple[str, ...], tree: Tree) -> list[_Gone]:
     """The names the code files changed since [base] defined then and no longer define."""
     # Added files held no names at the base, and a commit can add thousands of them.
-    listed = _git(
-        root, "diff", "--name-only", "--no-renames", "--diff-filter=a", "--relative", "-z", base
-    )
+    shown = ("--name-only", "--no-renames", "--diff-filter=a", "--relative", "-z")
+    listed = _git(root, "diff", *(("--cached",) if tree.staged else ()), *shown, base)
     changed = sorted((listed or "").split("\0"))
     files = [(name, reader) for reader in READERS for name in changed if reader_of(name) is reader]
     if not files:
@@ -243,12 +301,9 @@ def _gone_names(root: Path, base: str, tests: tuple[str, ...]) -> list[_Gone]:
         if before is None:
             continue
         now: set[tuple[str, ...]] = set()
-        current = root / path
-        if current.is_file():
-            try:
-                bound = reader.bindings(path, current.read_bytes())
-            except OSError:
-                continue
+        if tree.has_file(path):
+            source = tree.read(path)
+            bound = None if source is None else reader.bindings(path, source)
             if bound is None:
                 # Not readable now, or able to define any name at run time: no telling.
                 continue
@@ -280,41 +335,6 @@ def _apart(path: str, reader: Reader, tests: tuple[str, ...]) -> str | None:
     return inside if reader.is_test(path) or _excluded(path, tests) else None
 
 
-def _blobs(root: Path, objects: list[str]) -> list[bytes | None]:
-    """The content of each of [objects], such as ``<commit>:<path>``, from one git process."""
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(root), "cat-file", "--batch"],
-            input="".join(name + "\n" for name in objects).encode("utf-8"),
-            capture_output=True,
-            check=False,
-        )
-    except OSError:
-        return [None] * len(objects)
-    if done.returncode != 0:
-        return [None] * len(objects)
-    output, at = done.stdout, 0
-    blobs: list[bytes | None] = []
-    for _ in objects:
-        end = output.find(b"\n", at)
-        if end < 0:
-            blobs.append(None)
-            continue
-        header = output[at:end].split()
-        at = end + 1
-        if len(header) == 3 and header[1] == b"blob":
-            size = int(header[2])
-            blobs.append(output[at : at + size])
-            at += size + 1
-        elif len(header) == 3:
-            # A folder or a submodule where a file was: no names to read, skip its content.
-            at += int(header[2]) + 1
-            blobs.append(None)
-        else:
-            blobs.append(None)
-    return blobs
-
-
 # From the top of the repository, whatever folder is checked: a name can move anywhere.
 _ANYWHERE = (
     ":(top)",
@@ -338,7 +358,9 @@ def _files_of(*readers: Reader, magic: str = "top,glob") -> list[str]:
     return [f":({magic})**/*{ending}" for reader in readers for ending in reader.ENDINGS]
 
 
-def _still_there(root: Path, names: set[str], reader: Reader, index: str, base: str) -> set[str]:
+def _still_there(
+    root: Path, names: set[str], reader: Reader, index: str, base: str, tree: Tree
+) -> set[str]:
     """Those of [names], which went from code in [reader]'s language, that may still be there.
 
     A name is there when some file of that language defines or imports it now, a file of
@@ -351,7 +373,8 @@ def _still_there(root: Path, names: set[str], reader: Reader, index: str, base: 
     if not names:
         return set()
     own = _files_of(reader)
-    listing = ("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--")
+    besides = () if tree.staged else ("--others", "--exclude-standard")
+    listing = ("ls-files", "-z", "--cached", *besides, "--")
     files = _git(root, *listing, *(_ANYWHERE if reader.CAUTIOUS else own))
     if files is None:
         return set(names)
@@ -360,24 +383,23 @@ def _still_there(root: Path, names: set[str], reader: Reader, index: str, base: 
         # A module or package of that name, such as `pkg.utils` for `pkg/utils.py`, is still there.
         held = names & {part.rsplit(".", 1)[0] for part in path.split("/")}
         # git goes on listing a file that was deleted and not yet committed.
-        if held and (not reader.CAUTIOUS or (root / path).exists()):
+        if held and (not reader.CAUTIOUS or tree.staged or (root / path).exists()):
             still |= held
     code = _files_of(*READERS)
     if reader.CAUTIOUS:
         others = [*_ANYWHERE, *_files_of(reader, magic="top,exclude,glob")]
         others += [f":(exclude,literal){index}"] if index else []
-        written = _grep(root, names - still, ("-h", "-o", "-I"), others)
+        written = _grep(root, names - still, ("-h", "-o", "-I"), others, tree.staged)
         if written is None:
             return set(names)
         still |= names & set(written.splitlines())
         code = own
-    holding = _grep(root, names - still, ("-z", "-l"), code)
+    holding = _grep(root, names - still, ("-z", "-l"), code, tree.staged)
     if holding is None:
         return set(names)
     for path in (name for name in holding.split("\0") if name):
-        try:
-            source = (root / path).read_bytes()
-        except OSError:
+        source = tree.read(path)
+        if source is None:
             return set(names)
         other = reader_of(path)
         bound = (reader.bindings if other is reader else other.definitions)(path, source)
@@ -387,16 +409,16 @@ def _still_there(root: Path, names: set[str], reader: Reader, index: str, base: 
             continue
         still.update(names & {qualname[-1].removesuffix("!") for qualname in bound})
     if reader.CAUTIOUS and names - still:
-        still |= _may_be_made(root, names - still, reader, base)
+        still |= _may_be_made(root, names - still, reader, base, tree.staged)
     return still
 
 
-def _may_be_made(root: Path, names: set[str], reader: Reader, base: str) -> set[str]:
+def _may_be_made(root: Path, names: set[str], reader: Reader, base: str, staged: bool) -> set[str]:
     """Those of [names] that something may make now which made nothing at [base]: all of them when
     a file gives on all of a package, as ``export * from "@shop/money"`` does, since what went from
     the code may be in it; and those that hold the name of what a build makes code from."""
     files, lines = _files_of(reader), ("-h", "-E", "-A", "3", "-e", reader.GIVING)
-    now = _git(root, *_PLAIN_GREP, "grep", "--untracked", *lines, "--", *files)
+    now = _git(root, *_PLAIN_GREP, "grep", _searched(staged), *lines, "--", *files)
     if not now:
         return set()
     before = _git(root, *_PLAIN_GREP, "grep", *lines, base, "--", *files)
@@ -405,16 +427,20 @@ def _may_be_made(root: Path, names: set[str], reader: Reader, base: str) -> set[
     return {name for name in names if any(held in name.casefold() for held in made_from)}
 
 
-def _grep(root: Path, names: set[str], options: tuple[str, ...], files: list[str]) -> str | None:
-    """What ``git grep`` prints of the words [names] in [files], or None when it fails.
+def _searched(staged: bool) -> str:
+    """What ``git grep`` searches: what is staged, or the disk with what is not yet added to git."""
+    return "--cached" if staged else "--untracked"
 
-    Files not yet added to git are searched too.
-    """
+
+def _grep(
+    root: Path, names: set[str], options: tuple[str, ...], files: list[str], staged: bool
+) -> str | None:
+    """What ``git grep`` prints of the words [names] in [files], or None when it fails."""
     if not names:
         return ""
     # One pattern of them all: given one each, git takes minutes over a large repository.
     any_of_them = f"({'|'.join(sorted(names))})"
-    command = ["grep", "-w", "-E", "--untracked", *options, "-e", any_of_them, "--", *files]
+    command = ["grep", "-w", "-E", _searched(staged), *options, "-e", any_of_them, "--", *files]
     try:
         done = subprocess.run(
             ["git", "-C", str(root), *_PLAIN_GREP, *command], capture_output=True, check=False
@@ -499,15 +525,11 @@ def _name_in(span: str) -> str | None:
     return text if _SIGNED.fullmatch(text) else None
 
 
-def _code_spans(path: Path):
-    """Each code span in the Markdown file [path], with its line, outside code blocks.
+def _code_spans(text: str) -> Iterator[tuple[int, str]]:
+    """Each code span in the Markdown [text], with its line, outside code blocks.
 
     A line holding the ignore marker is skipped, as the path check skips it.
     """
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
-        return
     lines = text.splitlines()
     fenced = _fenced(lines)
     for number, line in enumerate(lines, 1):
@@ -515,17 +537,3 @@ def _code_spans(path: Path):
             continue
         for match in _CODE.finditer(line):
             yield number, match.group(1)
-
-
-def _git(root: Path, *args: str) -> str | None:
-    """What ``git`` prints for [args] in [root], or None when it fails."""
-    output = _git_bytes(root, *args)
-    return None if output is None else output.decode("utf-8", "replace")
-
-
-def _git_bytes(root: Path, *args: str) -> bytes | None:
-    try:
-        done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
-    except OSError:
-        return None
-    return done.stdout if done.returncode == 0 else None

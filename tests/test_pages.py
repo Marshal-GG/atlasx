@@ -37,6 +37,14 @@ def commit(root: Path, files: dict[str, str] | None = None, message: str = "x") 
     return git(root, "rev-parse", "HEAD")
 
 
+def a_while_ago(root: Path) -> None:
+    """Make the last commit one of a while ago, as the one before a commit is.
+
+    A commit made in the same second looks the same to a hook as the last one made again.
+    """
+    git(root, "commit", "-q", "--no-verify", "--amend", "--no-edit", "--date", "2026-12-01T10:00Z")
+
+
 def repository(root: Path, files: dict[str, str]) -> str:
     """A git repository at [root] holding [files], committed; its commit."""
     git(root, "init", "-q", "-b", "main")
@@ -440,6 +448,32 @@ def test_outside_git_nothing_passes_for_compared(tmp_path, capsys, monkeypatch):
 
 
 @needs_git
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="needs a key to sign with")
+def test_a_setting_that_shows_signatures_changes_no_answer(tmp_path):
+    """With it `git log` writes what it makes of each signature between the commits."""
+    key = tmp_path / "key"
+    made = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)]
+    subprocess.run(made, check=True, capture_output=True)
+    root = tmp_path / "shop"
+    root.mkdir()
+    git(root, "init", "-q", "-b", "main")
+    for name, value in {
+        "gpg.format": "ssh",
+        "user.signingKey": key.as_posix(),
+        "log.showSignature": "true",
+    }.items():
+        git(root, "config", name, value)
+    for number in range(2):
+        write(root, {"a.py": f"x = {number}\n"})
+        git(root, "add", "-A")
+        git(root, "commit", "-q", "-S", "-m", f"Number {number}")
+    said = git(root, "log", "--format=%s")
+    assert said.splitlines() != ["Number 1", "Number 0"]
+    commits = _log(root, "HEAD")
+    assert [commit.subject for commit in commits] == ["Number 1", "Number 0"]
+    assert {name for commit in commits for name in commit.files} == {"a.py"}
+
+
 def test_a_git_that_fails_stops_the_comparison(tmp_path):
     repository(tmp_path, {"README.md": "Words.\n"})
     with pytest.raises(RevisionError, match="git log failed"):

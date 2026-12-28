@@ -57,6 +57,10 @@ reports code that changed without [the page that describes it](05_pages_and_code
 page describes; `pages-exclude` in the settings names code that needs none. A commit that says why its
 docs need no change shows as a notice.
 
+It sees what no hook on a machine can: commits that git
+[runs no hook for](06_setting_it_up.md#what-each-way-of-making-a-commit-does), such as those of a
+rebase, commits made on GitHub, and those from a clone without the hook.
+
 ```yaml
       - uses: actions/checkout@v7
         with:

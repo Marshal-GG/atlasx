@@ -6,44 +6,77 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from atlasx.check import Finding, Others, Tree, _excluded, check_file, top_folders
-from atlasx.names import _blobs, _git
-from atlasx.pages import (
-    Described,
-    PageFinding,
-    _changed,
-    _git_said,
-    described_in,
-)
+from atlasx.git import _blobs, _changed, _git, _git_said
+from atlasx.pages import Described, PageFinding, described_in
 
 
 class _Past(Tree):
-    """What a commit holds."""
+    """What a commit holds, for a look at what [now] holds."""
 
-    def __init__(self, root: Path, commit: str) -> None:
+    def __init__(self, root: Path, commit: str, now: Tree) -> None:
         self.root = root
         self.files, self.folders, self.casefolded_paths = set(), set(), set()
+        # A file that the commit being made leaves out was not in an earlier one for being here.
+        self.unadded = now.unadded
         self.in_git = True
         listed = _git_said(root, "ls-tree", "-r", "-z", "--name-only", commit)
         self._hold(name for name in listed.split("\0") if name)
 
 
 class Before:
-    """The repository at [root] before a change: at the commit [base], up to what is [staged] or,
-    without it, to the files on the disk.
+    """The repository at [root] before a change that ends in what [now] holds: what is staged, or
+    the files on the disk.
 
-    Raises RevisionError when git cannot be read: what could not be compared must never pass for
-    what was wrong before.
+    The change comes after the commits [bases], more than one when it merges them.  What any of
+    them had wrong was wrong before.  Raises RevisionError when git cannot be read: what could not
+    be compared must never pass for what was wrong before.
     """
 
-    def __init__(self, root: Path, base: str, staged: bool) -> None:
-        self.root = root.resolve()
+    def __init__(self, root: Path, bases: list[str], now: Tree) -> None:
+        self._sides = [_Side(root.resolve(), base, now) for base in bases]
+
+    def touched(self, docs: list[str]) -> list[str]:
+        """Those of [docs] that the change can have broken a reference in."""
+        for side in self._sides:
+            docs = side.touched(docs)
+        return docs
+
+    def new(
+        self,
+        findings: list[Finding],
+        links_only: bool = False,
+        records: tuple[str, ...] = (),
+        path_roots: tuple[str, ...] = (),
+        others: Others | None = None,
+    ) -> tuple[list[Finding], int]:
+        """Those of [findings] that the change brought, and how many were there before it.
+
+        The settings are those the findings were made with.
+        """
+        kept = findings
+        for side in self._sides:
+            kept = side.new(kept, links_only, records, path_roots, others)
+        return kept, len(findings) - len(kept)
+
+    def new_code(self, undescribed: list[PageFinding]) -> list[PageFinding]:
+        """Those of [undescribed] that are new, or had a page that this change took away."""
+        for side in self._sides:
+            undescribed = side.new_code(undescribed)
+        return undescribed
+
+
+class _Side:
+    """The repository at the commit [base], which the change comes after."""
+
+    def __init__(self, root: Path, base: str, now: Tree) -> None:
+        self.root = root
         self.base = base
-        compared = ("--cached",) if staged else (base,)
-        self.changed = _changed(self.root, *compared)
+        compared = ("--cached", base) if now.staged else (base,)
+        self.changed = _changed(root, *compared)
         """What the change did to each file: A, D, M or T."""
-        self._renamed = _renamed(self.root, *compared)
-        self._prefix = (_git(self.root, "rev-parse", "--show-prefix") or "").strip()
-        self._tree = _Past(self.root, base)
+        self._renamed = _renamed(root, *compared)
+        self._prefix = (_git(root, "rev-parse", "--show-prefix") or "").strip()
+        self._tree = _Past(root, base, now)
 
     def touched(self, docs: list[str]) -> list[str]:
         """Those of [docs] that the change can have broken a reference in.
@@ -62,11 +95,11 @@ class Before:
         records: tuple[str, ...] = (),
         path_roots: tuple[str, ...] = (),
         others: Others | None = None,
-    ) -> tuple[list[Finding], int]:
-        """Those of [findings] that the change brought, and how many were there before it.
+    ) -> list[Finding]:
+        """Those of [findings] that were not there at this commit.
 
-        A finding was there before when the doc, as it was, held the same reference and what it
-        points at was missing then too.  The settings are those the findings were made with.
+        One was when the doc, as it was, held the same reference and what it points at was missing
+        then too.
         """
         by_doc: dict[str, list[Finding]] = defaultdict(list)
         for finding in findings:
@@ -93,10 +126,10 @@ class Before:
                     was[key] -= 1
                 else:
                     kept.append(finding)
-        return kept, len(findings) - len(kept)
+        return kept
 
     def new_code(self, undescribed: list[PageFinding]) -> list[PageFinding]:
-        """Those of [undescribed] that are new, or had a page that this change took away."""
+        """Those of [undescribed] that were not here then, or had a page then."""
         pages = [name for name in self.changed if name.lower().endswith((".md", ".markdown"))]
         lost = [
             each

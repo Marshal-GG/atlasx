@@ -8,17 +8,25 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   `<!-- atlasx: describes src/app.py src/shop/ -->`. `atlasx check --since <rev>` then reports code
   that changed without its page, and `atlasx check --staged` does so for the commit being made. A
   commit whose docs need no change says why in its message: `Docs: none, <why>`.
+- `atlasx check --staged` checks what the commit will hold, not what is on the disk: a page that was
+  changed and not staged does not count, and a file that a page names and that was not added is
+  reported. A merge answers only for what no branch in it had wrong, and `--amend` and `--fixup` count
+  the page that changed in the commit they join.
 - `atlasx pages` lists which page describes each code file, and the code no page describes, which
-  `atlasx check --pages`, or `pages = true` in the settings, reports. `atlasx stale` lists the pages
-  whose code has changed since they last did.
+  `atlasx check --pages`, or `pages = true` in the settings, reports. `atlasx pages --suggest` names
+  the page that speaks most of that code, as a comment to paste. `atlasx stale` lists the pages whose
+  code has changed since they last did.
 - The GitHub Action's `pages` input, and a `commit-msg` hook for pre-commit, `id: atlasx-commit`.
 - `--new-only`, or `new-only = true` in the settings: with `--since` and `--staged`, only what the
   change brought is reported, and a line counts what was wrong before it. A repository with old
   faults can be checked from today on, and a commit in a large one takes a few seconds, as only the
   docs that changed are read when no file is gone. The GitHub Action has an input of that name.
 - `atlasx hook` has git run the check on each commit. `atlasx hook --check <folder>...` says which
-  repositories do, and why not: no hook, one that does not run atlasx or cannot find it, or no page
-  that says what it describes.
+  repositories do, and for the others why not and what to do: also in a new clone, with husky, lefthook
+  or pre-commit, and where one folder has the hooks of all repositories. `atlasx hook --try` runs the
+  hook on a made-up commit that it has to refuse, and changes nothing.
+- A guide, `docs/01_guide/06_setting_it_up.md`: how to set atlasx up in a new repository or an old one,
+  and what each way of making a commit does.
 - A folder that only a build makes, such as `web/dist`, is no longer reported when `.gitignore`
   names it as a folder, `dist/`, and the doc writes it without the slash.
 - In the docs that the `records` setting names, only links are checked: a record of the past names

@@ -6,10 +6,11 @@ left alone.
 
 | To change | Read first |
 |---|---|
-| What it reads or reports, in `src/atlasx/check.py` | [How it works](docs/00_overview/01_how_it_works.md) |
+| What it reads or reports, in `src/atlasx/check.py` and `names.py`; what it asks git, in `git.py` | [How it works](docs/00_overview/01_how_it_works.md) |
 | The command, its options and settings, in `src/atlasx/cli.py` | [Settings and output](docs/01_guide/01_settings_and_output.md) |
 | The GitHub Action, `action.yml` | [Continuous integration](docs/01_guide/02_continuous_integration.md) |
-| Pages and the code they describe, in `src/atlasx/pages.py`; what was wrong before a change, in `before.py`; the commit hook, in `hook.py` | [Pages and code](docs/01_guide/05_pages_and_code.md) |
+| Pages and the code they describe, in `src/atlasx/pages.py`; what was wrong before a change, in `before.py` | [Pages and code](docs/01_guide/05_pages_and_code.md) |
+| The commit hook, in `src/atlasx/hook.py`; the page that code could have, in `suggest.py` | [Set it up in a repository](docs/01_guide/06_setting_it_up.md) |
 | The atlas, in `src/atlasx/atlas.py`, `questions.py` and `mcp.py` | [The atlas](docs/01_guide/03_the_atlas.md) and [its design](docs/10_planning/02_atlas_design.md) |
 | How a language is read, in `src/atlasx/python.py`, `javascript.py` and the modules built on `scanner.py` | [Adding a language](docs/12_guidelines/01_development.md#adding-a-language) |
 

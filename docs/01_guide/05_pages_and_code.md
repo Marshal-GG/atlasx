@@ -1,10 +1,11 @@
 # Pages and code
 
-<!-- atlasx: describes src/atlasx/pages.py src/atlasx/before.py src/atlasx/hook.py -->
+<!-- atlasx: describes src/atlasx/pages.py src/atlasx/before.py -->
 
 A doc can go out of date without naming a single missing file: the code changes, and nobody opens
 the page that describes it. atlasx holds the two together. Each page says which code it describes,
-and code that changes without its page is reported.
+and code that changes without its page is reported. [Set it up in a repository](06_setting_it_up.md)
+goes through it step by step.
 
 ## Say what a page describes
 
@@ -50,6 +51,9 @@ src/shop/ledger/core.py: 1 page describes it
   docs/ledger.md:3  describes src/shop/ledger
 ```
 
+`atlasx pages --suggest` proposes [a page for the code that has none](06_setting_it_up.md#3-say-which-page-describes-which-code):
+the one that names most of it.
+
 To make every code file need a page, turn on the `pages` setting, or give `atlasx check` the option
 `--pages`: it then fails for each file that has none. The setting `pages-exclude` leaves out code
 that needs no page.
@@ -77,38 +81,24 @@ reviews the change.
 
 ### Before each commit
 
-`atlasx check --staged` compares what is staged with the last commit. At the top of a repository,
-this has git run it on each commit:
+`atlasx check --staged` compares what is staged with the last commit, whatever else is on the disk.
+[`atlasx hook`](06_setting_it_up.md#4-check-each-commit) has git run it on each commit:
 
 ```text
 $ atlasx hook
 .: added .git/hooks/commit-msg; on
 ```
 
-It writes git's `commit-msg` hook, which is handed the message, in the folder git takes its hooks
-from. A hook that is there already is left as it is: add the line yourself.
+It writes git's `commit-msg` hook, which is handed the message. A commit that joins an earlier one is
+compared as a part of it: with `--amend`, the page may have changed in the commit that is made again,
+and with `--fixup`, in the one that it belongs to. A merge is not compared, as the commits it brings in
+were compared on their own. [What each way of making a commit does](06_setting_it_up.md#what-each-way-of-making-a-commit-does)
+lists them all, with those that git runs no hook for.
 
-```sh
-atlasx check --staged --new-only --message "$1" || exit 1
-```
-
-With [pre-commit](https://pre-commit.com), use its hook `atlasx-commit` instead, and install it with
-`pre-commit install --hook-type commit-msg`. A merge is not compared, as the commits it brings in
-were compared on their own.
-
-A check that nobody switched on finds nothing, and nothing says so. `--check` changes nothing and
-says it for as many repositories as you name:
-
-```text
-$ atlasx hook --check ~/code/*
-/home/ada/code/shop: on
-/home/ada/code/till: off: no commit-msg hook
-/home/ada/code/site: off: its hook cannot find atlasx, which is not in the PATH
-1 of 3 repositories check their commits
-```
-
-It exits with 1 when the commits of one are not checked. A hook in a repository where no page says
-[what it describes](#say-what-a-page-describes) counts as one of those: it has nothing to compare.
+A check that nobody switched on finds nothing, and nothing says so. `atlasx hook --check` says it for
+as many repositories as you name, and `atlasx hook --try` runs each hook on a made-up commit that it
+has to refuse. A hook in a repository where no page says
+[what it describes](#say-what-a-page-describes) counts as switched off: it has nothing to compare.
 
 ### In a repository with old faults
 
@@ -118,6 +108,8 @@ The first `atlasx check` in an old repository can list hundreds of references. W
 - a reference to a missing file that the change wrote, also when the doc had the same one before;
 - a reference that the change broke, by removing or renaming the file, in any doc;
 - with `pages = true`, code that is new and has no page, or whose page the change took away.
+
+A merge brings only what none of the branches it joins had wrong.
 
 What was there before is left out, and a line counts it. A plain `atlasx check` still lists
 everything, to be cleaned up when there is time. When no file is gone, only the docs that changed are
@@ -134,8 +126,8 @@ Tidy the ledger
 Docs: none, only the formatting changed
 ```
 
-A reason covers only the files of its own commit. Whoever runs the check sees each reason that was
-needed:
+A reason covers only the files of its own commit. A commit that takes that one back, as `git revert`
+writes it, needs no reason of its own. Whoever runs the check sees each reason that was needed:
 
 ```text
 8c41f0e says its docs need no change: only the formatting changed (Tidy the ledger)

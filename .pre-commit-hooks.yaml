@@ -8,7 +8,7 @@
 - id: atlasx-commit
   name: atlasx (commit)
   description: Refuse a commit that changes code without the page that describes it.
-  entry: atlasx check --staged --message
+  entry: atlasx check --staged --new-only --message
   language: python
   stages: [commit-msg]
   always_run: true

@@ -1,6 +1,6 @@
 # How it works
 
-<!-- atlasx: describes src/atlasx/check.py src/atlasx/names.py -->
+<!-- atlasx: describes src/atlasx/check.py src/atlasx/names.py src/atlasx/git.py -->
 
 `atlasx check` reads the Markdown files of a repository, finds every reference to a file in them,
 and reports each one that points at a file that is not there. It changes nothing, and runs no code
@@ -87,6 +87,10 @@ that only a build makes.
 
 Letter case counts, as it does on Linux and on GitHub: a path that git lists only in another case
 is missing, even on Windows or macOS, whose disks would find it.
+
+A path of [another repository](../01_guide/01_settings_and_output.md#paths-that-are-somewhere-else)
+is looked for in git's list of that one. When this repository has a file of that name beside the
+page, it is that file.
 
 Anywhere else, each path is looked for on the disk.
 
@@ -227,6 +231,28 @@ them costs a little: a guide whose advice a later change makes wrong, such as "i
 `pkg.v1`" after `pkg/v1` is deleted, is not reported, and nor is a live doc that only shares such a
 name, such as a guide to a framework's own `migrations`. Its paths are still checked either way.
 
+## The commit being made, with --staged
+
+`atlasx check --staged` is about what the commit will hold, which can be neither what is on the disk
+nor what the last commit has. So nothing is read from the disk that git holds otherwise:
+
+- **The docs and the code are read as they are staged.** A page that is mended on the disk and not
+  staged is still wrong in the commit, and what somebody else is writing is no part of it. When only
+  some files are committed, as with `git commit -- <file>`, git hands its hooks a list of those alone,
+  and atlasx follows it.
+- **A file that was never added is not there.** A page that names it is reported, and the message
+  says so: `src/app.py is not in this commit: it was not added`. <!-- atlasx: ignore -->
+  A file that git ignores still counts as present.
+- **It is compared with the commits it comes after.** That is the last one, and in a merge each of
+  those it joins: a fault that one of them had is no fault of the merge. A name that one side removed
+  and the other wrote of is one, whichever side is merged into the other.
+- **`--amend` and `--fixup`** make one commit with an earlier one, so a page that changed there
+  counts. git does not say that a commit is amended. It does give its hooks the commit's author and
+  time, and an amended commit keeps those it had.
+
+git also tells its hooks where the repository and its list of files are, in variables that every git
+command follows. atlasx leaves them out when it asks about another repository.
+
 ## What was wrong before a change
 
 With `--new-only`, `--since` and `--staged` tell what a change brought from what was there. The commit
@@ -237,8 +263,9 @@ that is reported now is looked for there too:
   it was there before, and is only counted;
 - anything else is new: the line is new, or the file it names went with this change.
 
-A doc that was moved is compared with what it was under its old name. A folder that is new at the top
-of the repository can make a path of an old line that named none before; that line is not new.
+A merge starts from each of the commits it joins, and what any of them had is not new. A doc that was
+moved is compared with what it was under its old name. A folder that is new at the top of the
+repository can make a path of an old line that named none before; that line is not new.
 
 Docs that did not change are read only when the change removes or renames a file, as only then can
 one of them have broken.

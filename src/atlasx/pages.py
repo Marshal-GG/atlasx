@@ -13,7 +13,6 @@ from __future__ import annotations
 import os
 import posixpath
 import re
-import subprocess
 from collections import defaultdict
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +30,8 @@ from atlasx.check import (
     is_test_data,
     markdown_files,
 )
-from atlasx.names import RevisionError, _base, _blobs, _git
+from atlasx.git import RevisionError, _blobs, _changed, _git, _git_said, amends, parents
+from atlasx.names import _base
 from atlasx.questions import Answer, _plural, _row
 
 _MARKER = re.compile(r"<!--\s*atlasx:\s*describes\b(.*?)-->", re.DOTALL)
@@ -65,6 +65,12 @@ _HEAD = 2048
 _EXCUSE = re.compile(r"^docs:[ \t]*none\b[\s,:;.-]*(.*)$", re.IGNORECASE | re.MULTILINE)
 EXCUSE_WORDS = 3
 """How many words the reason in that line needs."""
+# What ``git merge --squash`` writes: the message of each commit it joins, four spaces in.
+_SQUASHED = "Squashed commit of the following:"
+_TAKES_BACK = re.compile(r"^This reverts commit ([0-9a-f]{7,64})", re.MULTILINE)
+_FIXES = re.compile(r"(?:(?:fixup|squash|amend)! )+")
+_FIXED_WITHIN = 500
+"""How many commits back the one that a fixup names is looked for."""
 
 
 @dataclass(frozen=True)
@@ -167,10 +173,10 @@ class Stale:
 class Pages:
     """What the pages of the repository at [root] describe, and the code it has."""
 
-    def __init__(self, root: Path, settings: Settings | None = None) -> None:
+    def __init__(self, root: Path, settings: Settings | None = None, staged: bool = False) -> None:
         self.root = root.resolve()
         self.settings = settings or Settings()
-        self.tree = Tree(self.root)
+        self.tree = Tree(self.root, staged)
         self.files = self.tree.files if self.tree.in_git else _walked_files(self.root)
         self.folders = self.tree.folders or {
             folder for name in self.files for folder in _folders_above(name)
@@ -186,11 +192,7 @@ class Pages:
         self._generated = self._generated_files()
 
     def _read(self, doc: str) -> None:
-        try:
-            text = (self.root / doc).read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            return
-        for each in described_in(doc, text, self.folders):
+        for each in described_in(doc, self.tree.text(doc) or "", self.folders):
             self.described.append(each)
             if each.kind == "pattern":
                 self._patterns.append(each)
@@ -313,13 +315,30 @@ class Pages:
         else:
             if (_git(self.root, "rev-parse", "--is-inside-work-tree") or "").strip() != "true":
                 raise RevisionError("--staged needs a git repository")
-            if _git(self.root, "rev-parse", "--verify", "--quiet", "MERGE_HEAD") is not None:
+            if len(parents(self.root)) > 1:
                 return Change((), (), 0, "this commit is a merge, and its parts were compared")
             base = "HEAD"
             changed = _changed(self.root, "--cached")
+        late, touched = self._late(changed, base, staged=since is None)
+        if since is None:
+            late = self._late_with_what_it_joins(late, message or "")
+            excuses, late = _excused_by_message(late, message or "", self.root)
+        else:
+            excuses, late = self._excused_by_commits(late, base)
+        findings = []
+        for name, pages in late.items():
+            docs = list(dict.fromkeys(each.doc for each in pages))
+            findings.append(PageFinding(docs[0], pages[0].line, name, "unchanged", tuple(docs[1:])))
+        return Change(tuple(findings), tuple(excuses), touched)
+
+    def _late(
+        self, changed: dict[str, str], base: str, staged: bool
+    ) -> tuple[dict[str, list[Described]], int]:
+        """The code among [changed] none of whose pages changed since [base], with those pages, and
+        how much code that a page describes there is among it."""
         late: dict[str, list[Described]] = {}
         touched = 0
-        rewritten = self._rewritten(changed, base, staged=since is None)
+        rewritten = self._rewritten(changed, base, staged)
         for name, status in sorted(changed.items()):
             pages = self.closest(name)
             if status == "D":
@@ -332,15 +351,41 @@ class Pages:
             touched += 1
             if not any(each.doc in rewritten for each in pages):
                 late[name] = pages
-        if since is None:
-            excuses, late = _excused_by_message(late, message or "")
-        else:
-            excuses, late = self._excused_by_commits(late, base)
-        findings = []
-        for name, pages in late.items():
-            docs = list(dict.fromkeys(each.doc for each in pages))
-            findings.append(PageFinding(docs[0], pages[0].line, name, "unchanged", tuple(docs[1:])))
-        return Change(tuple(findings), tuple(excuses), touched)
+        return late, touched
+
+    def _late_with_what_it_joins(
+        self, late: dict[str, list[Described]], message: str
+    ) -> dict[str, list[Described]]:
+        """What is left of [late] when the commit being made is one with an earlier commit.
+
+        ``--amend`` makes the last one again, and one that ``--fixup`` made is to become a part of
+        the commit it names: the page may have changed there.
+        """
+        if late and amends(self.root):
+            above = _git(self.root, "rev-parse", "HEAD^@") or ""
+            if len(above.split()) == 1:
+                whole, _ = self._late(
+                    _changed(self.root, "--cached", "HEAD^"), "HEAD^", staged=True
+                )
+                late = {name: pages for name, pages in late.items() if name in whole}
+            elif not above:
+                # The first commit there is: everything in it came together.
+                late = {}
+        if late and (fixing := _FIXES.match(message)):
+            named = message[fixing.end() :].partition("\n")[0].strip()
+            commits = [
+                commit
+                for commit in _log(self.root, "HEAD", most=_FIXED_WITHIN)
+                if named and (_FIXES.sub("", commit.subject) == named or commit.name == named)
+            ]
+            joined = {name for commit in commits for name in commit.files}
+            late = {
+                name: pages
+                for name, pages in late.items()
+                if not any(each.doc in joined for each in pages)
+                and not any(commit.why for commit in commits)
+            }
+        return late
 
     def _rewritten(self, changed: dict[str, str], base: str, staged: bool) -> set[str]:
         """The pages among [changed] whose words changed, not only what they say they describe."""
@@ -639,6 +684,8 @@ def excuse_in(message: str) -> str | None:
     It is a line such as ``Docs: none, only the formatting changed``.  A reason of fewer than
     three words is no reason.
     """
+    if message.lstrip().startswith(_SQUASHED):
+        message = re.sub(r"^ {4}", "", message, flags=re.MULTILINE)
     for match in _EXCUSE.finditer(message):
         why = match.group(1).strip()
         if len(why.split()) >= EXCUSE_WORDS:
@@ -646,48 +693,42 @@ def excuse_in(message: str) -> str | None:
     return None
 
 
+def _reasons(root: Path, messages: list[str]) -> list[str | None]:
+    """The reason that each of [messages] gives, as excuse_in reads it.
+
+    A commit that takes another one back needs none of its own when that one gave a reason: what
+    needed no page to go in needs none to go out.
+    """
+    reasons = [excuse_in(message) for message in messages]
+    back = {
+        number: taken.group(1)
+        for number, message in enumerate(messages)
+        if reasons[number] is None and (taken := _TAKES_BACK.search(message))
+    }
+    if back:
+        for number, held in zip(back, _blobs(root, list(back.values()), b"commit"), strict=True):
+            if held is not None:
+                said = held.decode("utf-8", "replace").partition("\n\n")[2]
+                reasons[number] = excuse_in(said)
+    return reasons
+
+
 def _excused_by_message(
-    late: dict[str, list[Described]], message: str
+    late: dict[str, list[Described]], message: str, root: Path
 ) -> tuple[list[Excuse], dict[str, list[Described]]]:
-    why = excuse_in(message)
-    if not late or why is None:
+    if not late:
+        return [], late
+    why = _reasons(root, [message])[0]
+    if why is None:
         return [], late
     subject = next((line for line in message.splitlines() if line.strip()), "").strip()
     return [Excuse("", subject, why)], {}
 
 
-def _git_said(root: Path, *args: str, given: str = "") -> str:
-    """What ``git`` prints for [args], with [given] on its standard input.
-
-    Raises RevisionError when it fails: a comparison that was not made must never pass for one
-    that found nothing.
-    """
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(root), *args],
-            input=given.encode("utf-8"),
-            capture_output=True,
-            check=False,
-        )
-    except OSError as error:
-        raise RevisionError(f"git cannot be run: {error}") from error
-    if done.returncode != 0:
-        why = done.stderr.decode("utf-8", "replace").strip().splitlines() or ["it did not say why"]
-        raise RevisionError(f"git {args[0]} failed: {why[0]}")
-    return done.stdout.decode("utf-8", "replace")
-
-
-def _changed(root: Path, *compared: str) -> dict[str, str]:
-    """The files that ``git diff`` with [compared] lists, each with its letter: A, D, M or T."""
-    listed = _git_said(
-        root, "diff", "--name-status", "--no-renames", "--relative", "-z", *compared, "--"
-    )
-    parts = listed.split("\0")
-    return {name: letter[:1] for letter, name in zip(parts[::2], parts[1::2], strict=False)}
-
-
-def _log(root: Path, revisions: str, paths: Iterable[str] = ()) -> list[_Commit]:
-    """The commits in [revisions] that changed one of [paths], the newest first.
+def _log(
+    root: Path, revisions: str, paths: Iterable[str] = (), most: int | None = None
+) -> list[_Commit]:
+    """The commits in [revisions] that changed one of [paths], the newest first, at [most] so many.
 
     Each holds the files it changed among them.  A merge holds none: what it brought in is in
     the commits it merged.
@@ -697,6 +738,8 @@ def _log(root: Path, revisions: str, paths: Iterable[str] = ()) -> list[_Commit]
         root,
         "log",
         "-z",
+        "--no-show-signature",
+        *(() if most is None else (f"--max-count={most}",)),
         "--no-renames",
         "--name-only",
         "--relative",
@@ -704,9 +747,10 @@ def _log(root: Path, revisions: str, paths: Iterable[str] = ()) -> list[_Commit]
         "--stdin",
         given="\n".join([revisions, "--", *paths]) + "\n",
     )
+    records = [record.split("\x1f", 4) for record in listed.split("\x1e")[1:]]
+    reasons = _reasons(root, [message for _, _, _, message, _ in records])
     found = []
-    for record in listed.split("\x1e")[1:]:
-        name, day, subject, message, files = record.split("\x1f", 4)
+    for (name, day, subject, _, files), why in zip(records, reasons, strict=True):
         names = frozenset(each.strip("\n") for each in files.split("\0") if each.strip("\n"))
-        found.append(_Commit(name, day, subject, excuse_in(message), names))
+        found.append(_Commit(name, day, subject, why, names))
     return found

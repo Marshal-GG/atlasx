@@ -78,6 +78,20 @@ def test_a_path_of_this_repository_is_found_whatever_is_named_beside_it(shop):
     assert missing(shop, text) == [(1, "src/gone.py", "")]
 
 
+def test_a_path_beside_its_page_is_no_path_of_another_repository(shop):
+    """`src/face.js` in `desk/README.md` starts in no folder at the top of this repository, and Till
+    has a folder of that name at its top."""
+    write(shop.parent / "till", "apps/look.js")
+    write(shop, "desk/apps/face.js")
+    write(shop, "desk/README.md", "In Till's look: `apps/face.js` and `apps/gone.js`.\n")
+    findings, _ = check(shop, others=Others(shop, {"Till": "../till"}))
+    assert [(each.target, each.repository) for each in findings] == [("apps/gone.js", "Till")]
+    # From a folder above the page's too, as the paths of a project inside the repository
+    write(shop, "desk/docs/face.md", "Till has `apps/look.js`, and this is `apps/face.js`.\n")
+    findings, _ = check(shop, others=Others(shop, {"Till": "../till"}))
+    assert [each.doc for each in findings] == ["desk/README.md"]
+
+
 def test_only_the_paragraph_the_item_or_the_row_that_names_it_is_about_it(shop):
     text = (
         "# Till\n"

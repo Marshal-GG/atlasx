@@ -106,6 +106,7 @@ atlasx check --since main   # on this branch
 atlasx check --staged       # in the commit you are making
 atlasx hook                 # do that on each commit
 atlasx pages                # which code has a page, and which has none
+atlasx pages --suggest      # which page could describe the code that has none
 atlasx stale                # the pages whose code changed after they did
 ```
 
@@ -113,12 +114,12 @@ atlasx stale                # the pages whose code changed after they did
 docs/refunds.md:3: src/refunds.py changed, and this page did not
 ```
 
-In an old repository, `--new-only` leaves out what was wrong before the change, and
-`atlasx hook --check ~/code/*` says which of your repositories check their commits.
-
 When there is nothing to say, the commit says why in its message:
-`Docs: none, only the formatting changed`. See
-[pages and code](https://github.com/Marshal-GG/atlasx/blob/main/docs/01_guide/05_pages_and_code.md).
+`Docs: none, only the formatting changed`.
+
+[Set it up in a repository](https://github.com/Marshal-GG/atlasx/blob/main/docs/01_guide/06_setting_it_up.md)
+goes through it step by step, in a new repository or an old one, with husky, lefthook, pre-commit or a
+hook of your own. `atlasx hook --check ~/code/*` says which of your repositories check their commits.
 
 ## In CI
 
@@ -148,8 +149,8 @@ repos:
 
 The hook checks the whole repository on every commit, also when no Markdown file changed, since
 renaming a code file can break the docs that name it. A second hook, `id: atlasx-commit`, reads the
-commit's message too, and refuses code that changed without its page; install it with
-`pre-commit install --hook-type commit-msg`.
+commit's message too, refuses code that changed without its page, and reports only what the commit
+brings; install it with `pre-commit install --hook-type commit-msg`.
 
 ## With an AI model
 

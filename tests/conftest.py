@@ -1,4 +1,19 @@
+import sys
+from pathlib import Path
+
 import pytest
+
+
+@pytest.fixture(scope="session")
+def program(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A folder with the command `atlasx`, for a hook to find."""
+    home = tmp_path_factory.mktemp("bin")
+    run = f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" -m atlasx "$@"\n'
+    (home / "atlasx").write_text(run, encoding="utf-8", newline="\n")
+    (home / "atlasx").chmod(0o755)
+    # What Windows itself takes for a program, where the shell of the hooks takes the one above
+    (home / "atlasx.bat").write_text("@exit /b 1\n", encoding="utf-8")
+    return home
 
 
 @pytest.fixture(autouse=True)

@@ -4,20 +4,31 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import glob
 import json
+import os
 import sys
 import time
 import tomllib
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 
-from atlasx import atlas, colour, hook, mcp, pages, questions
+from atlasx import atlas, colour, hook, mcp, pages, questions, suggest
 from atlasx._version import __version__
 from atlasx.before import Before
-from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, TEST_DATA, Finding, Others, check
+from atlasx.check import (
+    DEFAULT_EXCLUDES,
+    IGNORE_MARKER,
+    TEST_DATA,
+    Finding,
+    Others,
+    _excluded,
+    check,
+)
+from atlasx.git import RevisionError, _git, parents
 from atlasx.languages import EVERY, READERS, language_of, spoken
-from atlasx.names import NameFinding, RevisionError, _base, _git, check_names
+from atlasx.names import NameFinding, _base, check_names, check_staged_names
 from atlasx.pages import Change, PageFinding, Pages
 
 
@@ -60,8 +71,13 @@ def _summary_with_names(findings: list[Finding], names: list[NameFinding], files
     return f"{' and '.join(counts)} in {len(docs)} of {files}"
 
 
-def _message(finding: Finding | NameFinding, target: str) -> str:
-    """What a finding says after its place, with its path or name written as [target]."""
+def _message(finding: Finding | NameFinding, target: str, unadded: Collection[str] = ()) -> str:
+    """What a finding says after its place, with its path or name written as [target].
+
+    The files [unadded] are on the disk, and the commit being made leaves them out.
+    """
+    if finding.kind != "name" and finding.target in unadded:
+        return f"{target} is not in this commit: it was not added"
     if isinstance(finding, NameFinding):
         return f"{target} is no longer defined (it was in {finding.was_in})"
     if finding.kind == "describes" and ("*" in finding.target or "?" in finding.target):
@@ -109,7 +125,9 @@ def _escape_property(value: str) -> str:
 
 
 def _said(
-    every: list[Finding | NameFinding | PageFinding], paint: Callable[[str], str] = str
+    every: list[Finding | NameFinding | PageFinding],
+    paint: Callable[[str], str] = str,
+    unadded: Collection[str] = (),
 ) -> list[tuple[str, int, str]]:
     """``(file, line, what is wrong)`` for each thing found, with [paint] over what it names.
 
@@ -119,7 +137,8 @@ def _said(
     together: dict[tuple[str, tuple[str, ...]], list[str]] = {}
     for finding in every:
         if not isinstance(finding, PageFinding):
-            said.append((finding.doc, finding.line, _message(finding, paint(finding.target))))
+            wrong = _message(finding, paint(finding.target), unadded)
+            said.append((finding.doc, finding.line, wrong))
         elif finding.kind == "undescribed":
             said.append((finding.doc, finding.line, "no page describes this file"))
         else:
@@ -400,8 +419,14 @@ def main(argv: list[str] | None = None) -> int:
             "List the pages and how many files of code each says it describes, then the code no "
             "page describes. With a file, list the pages that describe it, and exit with 1 when "
             "there is none. A page says what it describes in a comment: "
-            "<!-- atlasx: describes src/app.py src/shop/ -->"
+            "<!-- atlasx: describes src/app.py src/shop/ -->. With --suggest, print that comment "
+            "for each page that speaks of code without one, for you to judge and paste."
         ),
+    )
+    describing.add_argument(
+        "--suggest",
+        action="store_true",
+        help="for the code no page describes, which page speaks most of it, as a comment to paste",
     )
     describing.add_argument("file", nargs="?", default="", help="a file, by its path from the root")
     ageing = commands.add_parser(
@@ -424,15 +449,25 @@ def main(argv: list[str] | None = None) -> int:
         description=(
             "Add a commit-msg hook to a repository, so that git runs atlasx check on each commit "
             "and refuses one that changes code without its page, or breaks a reference. With "
-            "--check, change nothing and say for each repository whether its commits are checked; "
-            "it exits with 1 when those of one are not."
+            "--check or --try, change nothing and say for each repository whether its commits are "
+            "checked, and what to do when they are not. Exits with 1 when those of one are not."
         ),
     )
     hooking.add_argument(
         "folders", nargs="*", default=["."], help="the repositories (default: the current folder)"
     )
-    hooking.add_argument(
+    asked = hooking.add_mutually_exclusive_group()
+    asked.add_argument(
         "--check", action="store_true", help="only say whether each repository has the hook"
+    )
+    asked.add_argument(
+        "--try",
+        dest="try_it",
+        action="store_true",
+        help=(
+            "run each repository's hook on a made-up commit that it has to refuse, and say whether "
+            "it did; nothing in the repository changes"
+        ),
     )
     serving = commands.add_parser(
         "mcp",
@@ -496,7 +531,7 @@ def _check(args: argparse.Namespace) -> int:
     records = tuple(settings.get("records", []))
     names_excludes = tuple(settings.get("names-exclude", [])) + tuple(args.names_exclude)
     links_only = args.links_only or settings.get("links-only", False)
-    known = Pages(root, _page_settings(settings, tuple(args.exclude)))
+    known = Pages(root, _page_settings(settings, tuple(args.exclude)), staged=args.staged)
     names: list[NameFinding] | None = None
     change: Change | None = None
     before: Before | None = None
@@ -507,13 +542,13 @@ def _check(args: argparse.Namespace) -> int:
             # Before the first commit there is nothing a name could have gone from.
             if _git(root, "rev-parse", "--verify", "--quiet", "HEAD") is not None:
                 left_out = names_excludes + records
-                names = check_names(root, "HEAD", excludes, left_out, index, tests)
-                before = Before(root, "HEAD", staged=True) if new_only else None
+                names = check_staged_names(root, excludes, left_out, index, tests, known.tree)
+                before = Before(root, parents(root), known.tree) if new_only else None
         elif args.since is not None:
             left_out = names_excludes + records
             names = check_names(root, args.since, excludes, left_out, index, tests)
             change = known.compare(since=args.since)
-            before = Before(root, _base(root, args.since), staged=False) if new_only else None
+            before = Before(root, [_base(root, args.since)], known.tree) if new_only else None
     except RevisionError as error:
         print(f"atlasx: {error}", file=sys.stderr)
         return 2
@@ -547,14 +582,14 @@ def _check(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps([_as_dict(finding) for finding in every], indent=2))
     elif args.format == "github":
-        for doc, line, said in _said(every):
+        for doc, line, said in _said(every, unadded=known.tree.unadded):
             print(f"::error file={_escape_property(doc)},line={line}::{_escape_message(said)}")
         for said in excuses:
             print(f"::notice::{_escape_message(said)}")
         print("\n".join([summary(findings, total, names), *unseen, *about_pages]))
     else:
         palette = colour.for_stream(sys.stdout)
-        for doc, line, said in _said(every, palette.missing):
+        for doc, line, said in _said(every, palette.missing, known.tree.unadded):
             print(f"{doc}:{line}: {said}")
         print(palette.count(summary(findings, total, names), not (findings or names)))
         for said in unseen:
@@ -595,6 +630,8 @@ def _pages(args: argparse.Namespace) -> int:
     except ValueError as error:
         print(f"atlasx: {error}", file=sys.stderr)
         return 2
+    if args.suggest:
+        return _suggest(known, tuple(_read_settings(Path(args.root)).get("records", [])), args.json)
     if args.file:
         answer = pages.pages(known, args.file)
         print(json.dumps(answer.as_dict(), indent=2) if args.json else answer.text())
@@ -614,6 +651,26 @@ def _pages(args: argparse.Namespace) -> int:
             print(f"  {name}")
     total = f"{code} code file{'' if code == 1 else 's'}"
     print(f"{code - len(without)} of {total} {'has' if code == 1 else 'have'} a page")
+    return 0
+
+
+def _suggest(known: Pages, records: tuple[str, ...], as_json: bool) -> int:
+    """Print the comment each page could have, for the code that no page describes yet."""
+    left_out = {doc for doc in known.docs if _excluded(doc, records)}
+    found, silent = suggest.suggest(known, left_out)
+    if as_json:
+        listed = [{"doc": each.doc, "describes": each.paths, "files": each.files} for each in found]
+        print(json.dumps({"pages": listed, "undescribed": silent}, indent=2))
+        return 0
+    for each in found:
+        files = "1 file" if len(each.files) == 1 else f"{len(each.files)} files"
+        print(f"{each.doc} speaks most of {files} without a page:\n{each.marker}\n")
+    if silent:
+        print("No page speaks of:")
+        for name in silent:
+            print(f"  {name}")
+    elif not found:
+        print("Every code file has a page")
     return 0
 
 
@@ -655,17 +712,38 @@ def _stale(args: argparse.Namespace) -> int:
 def _hook(args: argparse.Namespace) -> int:
     """Add the hook to each repository, or say which of them have it."""
     states = []
-    for folder in args.folders:
-        root = Path(folder)
-        state = hook.state(root)
-        if not args.check and state.missing:
-            state = hook.add(root)
+    for folder in _spread(args.folders):
+        state = _hook_in(Path(folder), args)
         states.append(state)
         print(f"{folder}: {state.said}")
+        for line in state.todo.splitlines():
+            print(f"  {line}")
     on = sum(state.on for state in states)
     if len(states) > 1:
         print(f"{on} of {len(states)} repositories check their commits")
     return 0 if on == len(states) else 1
+
+
+def _spread(folders: list[str]) -> list[str]:
+    """The [folders] with ``~`` and ``*`` filled in, which the shells of Windows leave as typed."""
+    found: list[str] = []
+    for folder in map(os.path.expanduser, folders):
+        there = map(Path, sorted(glob.glob(folder)) if "*" in folder else ())
+        found += [str(path) for path in there if path.is_dir()] or [folder]
+    return found
+
+
+def _hook_in(root: Path, args: argparse.Namespace) -> hook.State:
+    try:
+        settings = _page_settings(_read_settings(root))
+    except ValueError as error:
+        return hook.State(False, f"off: its settings cannot be used: {error}")
+    if args.try_it:
+        return hook.tried(root, settings)
+    state = hook.state(root, settings)
+    if args.check or not state.missing:
+        return state
+    return hook.add(root, settings)
 
 
 def _describes(count: int) -> str:

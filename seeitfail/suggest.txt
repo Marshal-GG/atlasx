@@ -1,0 +1,70 @@
+about: the page that code without one could have: each mutation breaks one rule, and the named test must fail.
+
+=== docs of their time are not asked
+file: src/atlasx/suggest.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_suggest.py -k test_docs_of_their_time_are_not_asked
+expect: FAILED tests/test_suggest.py::test_docs_of_their_time_are_not_asked
+--- old
+        or _DATED.search(doc)
+--- new
+--- end
+
+=== the setting records is followed
+file: src/atlasx/suggest.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_suggest.py -k test_the_setting_records_is_followed
+expect: FAILED tests/test_suggest.py::test_the_setting_records_is_followed
+--- old
+    docs = [doc for doc in known.docs if doc not in records and _is_kept_up(doc)]
+--- new
+    docs = [doc for doc in known.docs if _is_kept_up(doc)]
+--- end
+
+=== a name that several files have names none
+file: src/atlasx/suggest.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_suggest.py -k test_a_name_that_several_files_have_names_none_of_them
+expect: FAILED tests/test_suggest.py::test_a_name_that_several_files_have_names_none_of_them
+--- old
+            if len(named) == 1:
+--- new
+            if named:
+--- end
+
+=== a page that names everything says little of each
+file: src/atlasx/suggest.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_suggest.py -k test_a_page_that_names_everything_says_little_of_each
+expect: FAILED tests/test_suggest.py::test_a_page_that_names_everything_says_little_of_each
+--- old
+            scores[name][doc] = count / len(said) ** 0.5
+--- new
+            scores[name][doc] = count * len(said) ** 0.5
+--- end
+
+=== a folder goes to one page only when it has most of it
+file: src/atlasx/suggest.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_suggest.py -k test_a_folder_is_named_whole_when_one_page_has_most_of_it_and_no_other_any
+expect: FAILED tests/test_suggest.py::test_a_folder_is_named_whole_when_one_page_has_most_of_it_and_no_other_any
+--- old
+ and 2 * owners.total() > len(names):
+--- new
+:
+--- end
+
+=== and only when no other page has any
+file: src/atlasx/suggest.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_suggest.py -k test_a_folder_is_named_whole_when_one_page_has_most_of_it_and_no_other_any
+expect: FAILED tests/test_suggest.py::test_a_folder_is_named_whole_when_one_page_has_most_of_it_and_no_other_any
+--- old
+ and len(owners) == 1 and 
+--- new
+ and 
+--- end
+
+=== a folder around another says less
+file: src/atlasx/suggest.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_suggest.py -k test_a_folder_is_named_whole_when_one_page_has_most_of_it_and_no_other_any
+expect: FAILED tests/test_suggest.py::test_a_folder_is_named_whole_when_one_page_has_most_of_it_and_no_other_any
+--- old
+        if folder in around or 
+--- new
+        if 
+--- end

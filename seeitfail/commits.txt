@@ -1,0 +1,268 @@
+about: a commit is checked as what it will hold, against the commits it comes after: each mutation breaks one rule, and the named test must fail.
+
+=== a page mended on the disk alone is wrong in the commit
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_page_mended_on_the_disk_and_not_staged_is_not_in_the_commit
+expect: FAILED tests/test_commits.py::test_a_page_mended_on_the_disk_and_not_staged_is_not_in_the_commit
+--- old
+        if relative in self._differing:
+--- new
+        if False:
+--- end
+
+=== somebody else's unfinished page is no part of the commit
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_what_someone_else_is_writing_does_not_stop_a_commit
+expect: FAILED tests/test_commits.py::test_what_someone_else_is_writing_does_not_stop_a_commit
+--- old
+        if relative in self._differing:
+--- new
+        if False:
+--- end
+
+=== a file that was not added is not there
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_file_that_was_not_added_is_not_in_the_commit
+expect: FAILED tests/test_commits.py::test_a_file_that_was_not_added_is_not_in_the_commit
+--- old
+        if relative.casefold() in self.casefolded_paths or relative in self.unadded:
+--- new
+        if relative.casefold() in self.casefolded_paths:
+--- end
+
+=== it is said that it was not added
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_file_that_was_not_added_is_not_in_the_commit
+expect: FAILED tests/test_commits.py::test_a_file_that_was_not_added_is_not_in_the_commit
+--- old
+    if finding.kind != "name" and finding.target in unadded:
+--- new
+    if False:
+--- end
+
+=== one named before is an old fault
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_file_that_was_never_added_is_an_old_fault_where_it_was_named_before
+expect: FAILED tests/test_commits.py::test_a_file_that_was_never_added_is_an_old_fault_where_it_was_named_before
+--- old
+        self.unadded = now.unadded
+--- new
+        self.unadded = set()
+--- end
+
+=== names are read as they are staged
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_name_that_only_the_disk_still_has_is_gone_from_the_commit
+expect: FAILED tests/test_commits.py::test_a_name_that_only_the_disk_still_has_is_gone_from_the_commit
+--- old
+    listed = _git(root, "diff", *(("--cached",) if tree.staged else ()), *shown, base)
+--- new
+    listed = _git(root, "diff", *shown, base)
+--- end
+
+=== names are looked for in what is staged
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_name_mended_on_the_disk_and_not_staged_is_not_in_the_commit
+expect: FAILED tests/test_commits.py::test_a_name_mended_on_the_disk_and_not_staged_is_not_in_the_commit
+--- old
+        for number, span in _code_spans(tree.text(doc) or ""):
+--- new
+        for number, span in _code_spans((root / doc).read_text("utf-8")):
+--- end
+
+=== a name that moved out of the folder is read in the index
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_name_that_moved_out_of_the_folder_that_is_checked_is_there_still
+expect: FAILED tests/test_commits.py::test_a_name_that_moved_out_of_the_folder_that_is_checked_is_there_still
+--- old
+            return _blobs(self.root, [f":{relative}"])[0] if relative.startswith("../") else None
+--- new
+            return None
+--- end
+
+=== a merge is compared with each side
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_merge_answers_only_for_what_no_side_had
+expect: FAILED tests/test_commits.py::test_a_merge_answers_only_for_what_no_side_had
+--- old
+    return ["HEAD", *merged]
+--- new
+    return ["HEAD"]
+--- end
+
+=== what the merge alone breaks is reported
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_what_only_the_merge_breaks_is_reported
+expect: FAILED tests/test_commits.py::test_what_only_the_merge_breaks_is_reported
+--- old
+            kept = side.new(kept, links_only, records, path_roots, others)
+--- new
+            kept = [] if len(self._sides) > 1 else kept
+--- end
+
+=== code without a page from one side is not new
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_code_that_came_without_a_page_is_not_the_merges_fault
+expect: FAILED tests/test_commits.py::test_code_that_came_without_a_page_is_not_the_merges_fault
+--- old
+        for side in self._sides:
+            undescribed
+--- new
+        for side in self._sides[:1]:
+            undescribed
+--- end
+
+=== a name that was stale on one side is no fault of the merge
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_name_that_was_stale_on_one_side_is_not_the_merges_fault
+expect: FAILED tests/test_commits.py::test_a_name_that_was_stale_on_one_side_is_not_the_merges_fault
+--- old
+                if named not in its_own:
+--- new
+                if False:
+--- end
+
+=== a name is gone from either side
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_name_that_one_side_lost_and_the_other_wrote_of_is_reported
+expect: FAILED tests/test_commits.py::test_a_name_that_one_side_lost_and_the_other_wrote_of_is_reported
+--- old
+        for side in parents(root)
+--- new
+        for side in parents(root)[:1]
+--- end
+
+=== what a side itself still defined is gone only with the merge
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_name_that_one_side_lost_and_the_other_wrote_of_is_reported
+expect: FAILED tests/test_commits.py::test_a_name_that_one_side_lost_and_the_other_wrote_of_is_reported
+--- old
+                if named not in its_own:
+--- new
+                if True:
+--- end
+
+=== an amended commit keeps the page it had
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_an_amended_commit_keeps_the_page_it_had
+expect: FAILED tests/test_commits.py::test_an_amended_commit_keeps_the_page_it_had
+--- old
+        if late and amends(self.root):
+--- new
+        if False:
+--- end
+
+=== an amended commit without a page is refused
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_an_amended_commit_without_a_page_is_refused
+expect: FAILED tests/test_commits.py::test_an_amended_commit_without_a_page_is_refused
+--- old
+for name, pages in late.items() if name in whole}
+--- new
+for name, pages in late.items() if name not in whole}
+--- end
+
+=== the first commit made again has nothing before it
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_the_first_commit_there_is_can_be_made_again
+expect: FAILED tests/test_commits.py::test_the_first_commit_there_is_can_be_made_again
+--- old
+            elif not above:
+--- new
+            elif False:
+--- end
+
+=== a commit in the same second is another one
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_commit_right_after_another_is_no_amended_one
+expect: FAILED tests/test_commits.py::test_a_commit_right_after_another_is_no_amended_one
+--- old
+    return finished != begun or time.time() - begun >= _RIGHT_NOW
+--- new
+    return True
+--- end
+
+=== a fixup belongs to the commit it names, and to no other
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_fixup_belongs_to_the_commit_it_names
+expect: FAILED tests/test_commits.py::test_a_fixup_belongs_to_the_commit_it_names
+--- old
+                if named and (_FIXES.sub("", commit.subject) == named or commit.name == named)
+--- new
+--- end
+
+=== a fixup counts the page of its commit
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_fixup_belongs_to_the_commit_it_names
+expect: FAILED tests/test_commits.py::test_a_fixup_belongs_to_the_commit_it_names
+--- old
+                if not any(each.doc in joined for each in pages)
+--- new
+                if True
+--- end
+
+=== a fixup needs no more than its commit
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_fixup_needs_no_more_than_the_commit_it_names
+expect: FAILED tests/test_commits.py::test_a_fixup_needs_no_more_than_the_commit_it_names
+--- old
+                and not any(commit.why for commit in commits)
+--- new
+--- end
+
+=== a commit taken back needs no reason
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_commit_taken_back_needs_no_more_than_it_did
+expect: FAILED tests/test_commits.py::test_a_commit_taken_back_needs_no_more_than_it_did
+--- old
+                reasons[number] = excuse_in(said)
+--- new
+                reasons[number] = None
+--- end
+
+=== a reason inside a squashed commit is read
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_squashed_branch_is_one_commit
+expect: FAILED tests/test_commits.py::test_a_squashed_branch_is_one_commit
+--- old
+    if message.lstrip().startswith(_SQUASHED):
+--- new
+    if False:
+--- end
+
+=== another repository is asked without this one's index
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_another_repository_is_asked_for_its_own_files
+expect: FAILED tests/test_commits.py::test_another_repository_is_asked_for_its_own_files
+--- old
+"GIT_INDEX_FILE", 
+--- new
+--- end
+
+=== another repository is asked without this one's place
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_worktree_asks_another_repository_and_not_itself
+expect: FAILED tests/test_commits.py::test_a_worktree_asks_another_repository_and_not_itself
+--- old
+"GIT_DIR", 
+--- new
+--- end
+
+=== a path beside its page comes before another repository
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py -k test_a_path_beside_its_page_is_no_path_of_another_repository
+expect: FAILED tests/test_elsewhere.py::test_a_path_beside_its_page_is_no_path_of_another_repository
+--- old
+                    if beside is not None and any(_present(tree, up, beside) for up in ups):
+--- new
+                    if False:
+--- end
+
+=== signatures are not asked for
+file: src/atlasx/pages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py -k test_a_setting_that_shows_signatures_changes_no_answer
+expect: FAILED tests/test_pages.py::test_a_setting_that_shows_signatures_changes_no_answer
+--- old
+        "--no-show-signature",
+--- new
+--- end

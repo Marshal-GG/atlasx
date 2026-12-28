@@ -5,9 +5,9 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_one_of_their_own_is_left_as_it_is
 expect: FAILED tests/test_hook.py::test_one_of_their_own_is_left_as_it_is
 --- old
-        if not args.check and state.missing:
+    if args.check or not state.missing:
 --- new
-        if not args.check:
+    if args.check:
 --- end
 
 === --check changes nothing
@@ -15,9 +15,9 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_a_repository_without_the_hook_is_named
 expect: FAILED tests/test_hook.py::test_a_repository_without_the_hook_is_named
 --- old
-        if not args.check and state.missing:
+    if args.check or not state.missing:
 --- new
-        if state.missing:
+    if not state.missing:
 --- end
 
 === a repository without it makes the command fail
@@ -45,9 +45,9 @@ file: src/atlasx/hook.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_a_hook_that_cannot_find_atlasx_is_off
 expect: FAILED tests/test_hook.py::test_a_hook_that_cannot_find_atlasx_is_off
 --- old
-and shutil.which("atlasx") is None:
+    if not managed and not _finds(text):
 --- new
-and False:
+    if False:
 --- end
 
 === a hook with nothing to compare says so
@@ -55,7 +55,7 @@ file: src/atlasx/hook.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_a_hook_with_nothing_to_compare_says_so
 expect: FAILED tests/test_hook.py::test_a_hook_with_nothing_to_compare_says_so
 --- old
-    if not _asks_for_pages(root):
+    if not Pages(root, settings).described:
 --- new
     if False:
 --- end
@@ -72,12 +72,182 @@ expect: FAILED tests/test_hook.py::test_it_goes_where_git_takes_its_hooks_from
 
 === pre-commit has to be installed too
 file: src/atlasx/hook.py
-cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_pre_commit_has_to_be_installed_too
-expect: FAILED tests/test_hook.py::test_pre_commit_has_to_be_installed_too
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_pre_commit_has_to_be_installed_for_messages_too
+expect: FAILED tests/test_hook.py::test_pre_commit_has_to_be_installed_for_messages_too
 --- old
-        if managed:
-
+        if told:
+            return State(
 --- new
         if False:
+            return State(
+--- end
 
+=== nothing is written into the folder of every repository
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_one_folder_for_every_repository_is_not_written_to
+expect: FAILED tests/test_hook.py::test_one_folder_for_every_repository_is_not_written_to
+--- old
+    if _is_everyones(root):
+--- new
+    if False:
+--- end
+
+=== a setting of the repository's own is its own
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_one_folder_for_every_repository_is_not_written_to
+expect: FAILED tests/test_hook.py::test_one_folder_for_every_repository_is_not_written_to
+--- old
+in ("global", "system")
+--- new
+in ("global", "system", "local")
+--- end
+
+=== a new clone hears of the hook it holds
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_new_clone_is_told_how_to_switch_its_hooks_on
+expect: FAILED tests/test_hook.py::test_a_new_clone_is_told_how_to_switch_its_hooks_on
+--- old
+    kept = _switched_off(top, folder)
+--- new
+    kept = ""
+--- end
+
+=== only a hook that runs the check is named to it
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_new_clone_is_told_how_to_switch_its_hooks_on
+expect: FAILED tests/test_hook.py::test_a_new_clone_is_told_how_to_switch_its_hooks_on
+--- old
+ and _runs(_text(top / name) or "")
+--- new
+--- end
+
+=== husky is told in its own file
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_husky_is_told_in_its_own_file
+expect: FAILED tests/test_hook.py::test_husky_is_told_in_its_own_file
+--- old
+ or (folder and (top / folder).is_dir()):
+--- new
+:
+--- end
+
+=== husky that is not installed is no hook
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_husky_in_a_new_clone_has_to_be_installed
+expect: FAILED tests/test_hook.py::test_husky_in_a_new_clone_has_to_be_installed
+--- old
+    managed = bool(told) and manager is not None and manager.mark in (text or "")
+--- new
+    managed = bool(told)
+    text = text or ""
+--- end
+
+=== lefthook is found by each name of its file
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_lefthook_is_told_in_its_own_file
+expect: FAILED tests/test_hook.py::test_lefthook_is_told_in_its_own_file
+--- old
+            for start in ("", ".", ".config/")
+--- new
+            for start in ("",)
+--- end
+
+=== pre-commit has another hook for messages
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_pre_commit_has_to_be_installed_for_messages_too
+expect: FAILED tests/test_hook.py::test_pre_commit_has_to_be_installed_for_messages_too
+--- old
+        "atlasx-commit",
+        "pre-commit",
+--- new
+        "atlasx",
+        "pre-commit",
+--- end
+
+=== a folder of the repository is checked alone
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_folder_of_the_repository_gets_a_hook_that_checks_it_alone
+expect: FAILED tests/test_hook.py::test_a_folder_of_the_repository_gets_a_hook_that_checks_it_alone
+--- old
+    path.write_text(script(inside), encoding="utf-8", newline="\n")
+--- new
+    path.write_text(script(), encoding="utf-8", newline="\n")
+--- end
+
+=== a hook that others would skip is named
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_hook_that_others_would_skip_is_named
+expect: FAILED tests/test_hook.py::test_a_hook_that_others_would_skip_is_named
+--- old
+.startswith("100644 "):
+--- new
+.startswith("0"):
+--- end
+
+=== windows line endings are named
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_hook_with_windows_line_endings_is_named
+expect: FAILED tests/test_hook.py::test_a_hook_with_windows_line_endings_is_named
+--- old
+    if b"\r\n" in (_blobs(top, [f":{kept}"])[0] or b""):
+--- new
+    if False:
+--- end
+
+=== a hook without atlasx says how to install it
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_hook_that_finds_no_atlasx_says_how_to_install_it
+expect: FAILED tests/test_hook.py::test_a_hook_that_finds_no_atlasx_says_how_to_install_it
+--- old
+  echo "To install it: pipx install atlasx" >&2
+--- new
+--- end
+
+=== the hook looks where pipx puts it
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_hook_that_finds_no_atlasx_says_how_to_install_it
+expect: FAILED tests/test_hook.py::test_a_hook_that_finds_no_atlasx_says_how_to_install_it
+--- old
+PATH="$PATH:$HOME/.local/bin" #
+--- new
+#
+--- end
+
+=== trying it leaves nothing behind
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_trying_it_refuses_a_made_up_commit_and_leaves_nothing
+expect: FAILED tests/test_hook.py::test_trying_it_refuses_a_made_up_commit_and_leaves_nothing
+--- old
+        "GIT_OBJECT_DIRECTORY": str(folder / "objects"),
+--- new
+--- end
+
+=== trying it finds a hook that lets everything through
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_trying_it_finds_a_hook_that_only_looks_right
+expect: FAILED tests/test_hook.py::test_trying_it_finds_a_hook_that_only_looks_right
+--- old
+    if status and page in said and name in said:
+--- new
+    if True:
+--- end
+
+=== settings that cannot be read are named
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_settings_that_cannot_be_read_stop_every_commit
+expect: FAILED tests/test_hook.py::test_settings_that_cannot_be_read_stop_every_commit
+--- old
+        return hook.State(False, f"off: its settings cannot be used: {error}")
+--- new
+        settings = _page_settings({})
+--- end
+
+=== a shell that leaves the star as it is
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_folders_can_be_named_as_a_shell_would_fill_them_in
+expect: FAILED tests/test_hook.py::test_folders_can_be_named_as_a_shell_would_fill_them_in
+--- old
+        found += [str(path) for path in there if path.is_dir()] or [folder]
+--- new
+        found += [folder]
 --- end

@@ -15,6 +15,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
 
+from atlasx.git import _blobs, elsewhere
+
 # Docs that record the past, where a path to a file since deleted is expected.
 DEFAULT_EXCLUDES = (
     "CHANGELOG.md",
@@ -124,39 +126,90 @@ class Tree:
     Looking a path up in git's list is far faster than asking the disk.  A path
     the list does not hold is still asked of the disk, so a file git ignores,
     such as build output, counts as present.
+
+    With [staged] it is the commit being made that is looked at, whatever the disk holds: a page
+    mended there and not staged is still broken in the commit, and what somebody else is writing
+    is no part of it.
     """
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, staged: bool = False, env: dict[str, str] | None = None) -> None:
         self.root = root
+        self.staged = staged
         self.files: set[str] = set()
         self.folders: set[str] = set()
         self.casefolded_paths: set[str] = set()
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            listing = pool.submit(_git_files, root, "--cached", "--others", "--exclude-standard")
-            # Deleted but not yet committed: git still lists it, the disk no longer has it.
-            removed = pool.submit(_git_files, root, "--deleted")
-            listed = listing.result()
-            deleted = set(removed.result() or ())
+        self.unadded: set[str] = set()
+        """What the disk has and the commit being made has not: files never added, and folders of
+        nothing else."""
+        self._differing: set[str] = set()
+        self._held: dict[str, bytes | None] = {}
+        # A file that was deleted and not yet committed is still listed.
+        asked = (
+            [("--cached",), ("--others", "--exclude-standard"), ("--modified", "--deleted")]
+            if staged
+            else [("--cached", "--others", "--exclude-standard"), ("--deleted",)]
+        )
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            listed, *more = pool.map(lambda options: _git_files(root, *options, env=env), asked)
         self.in_git = listed is not None
-        if listed is not None:
+        if listed is None:
+            return
+        if not staged:
+            deleted = set(more[0] or ())
             self._hold(name for name in listed if name not in deleted)
+            return
+        self._hold(listed)
+        unadded, differing = more
+        self.unadded = {part for name in unadded or () for part in _with_folders(name)}
+        self.unadded -= self.folders
+        self._differing = set(differing or ())
 
     def _hold(self, names: Iterable[str]) -> None:
         """Take [names], paths from the root, as the files there are, with their folders."""
         for name in names:
             self.files.add(name)
-            parts = name.split("/")
-            for end in range(1, len(parts)):
-                self.folders.add("/".join(parts[:end]))
+            self.folders.update(_with_folders(name)[1:])
         self.casefolded_paths = {name.casefold() for name in self.files | self.folders}
 
     def exists(self, relative: str) -> bool:
         """Whether [relative], a path from the root with forward slashes, exists."""
         if relative in self.files or relative in self.folders or relative in ("", "."):
             return True
-        if relative.casefold() in self.casefolded_paths:
+        if relative.casefold() in self.casefolded_paths or relative in self.unadded:
             return False
         return (self.root / relative).exists()
+
+    def has_file(self, relative: str) -> bool:
+        """Whether [relative] is a file that is there: in the commit being made, or on the disk."""
+        return relative in self.files if self.staged else (self.root / relative).is_file()
+
+    def read(self, relative: str) -> bytes | None:
+        """What the file [relative] holds, or None when it is not there.
+
+        It may be one of the repository that is not under the root, such as ``../tools/run.py``.
+        """
+        if self.staged and relative not in self.files:
+            return _blobs(self.root, [f":{relative}"])[0] if relative.startswith("../") else None
+        if relative in self._differing:
+            if relative not in self._held:
+                # With those of its kind: git takes as long for one file as for a hundred.
+                ending = posixpath.splitext(relative)[1]
+                names = [name for name in self._differing if posixpath.splitext(name)[1] == ending]
+                blobs = _blobs(self.root, [f":./{name}" for name in names])
+                self._held.update(zip(names, blobs, strict=True))
+            return self._held[relative]
+        try:
+            return (self.root / relative).read_bytes()
+        except OSError:
+            return None
+
+    def text(self, relative: str) -> str | None:
+        """The text that the file [relative] holds, or None when it is not there or is no text."""
+        held = self.read(relative)
+        try:
+            return None if held is None else held.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
 
     def listed(self, relative: str) -> bool:
         """Whether [relative] is a file or folder that git lists, or on the disk outside git."""
@@ -212,8 +265,14 @@ class Others:
             self._read[name] = None
             if folder.is_dir():
                 tops = {entry.name for entry in folder.iterdir() if entry.is_dir()}
-                self._read[name] = (Tree(folder), tops)
+                self._read[name] = (Tree(folder, env=elsewhere()), tops)
         return self._read[name]
+
+
+def _with_folders(name: str) -> list[str]:
+    """The path [name] and every folder it is in, from the root."""
+    parts = name.split("/")
+    return [name, *("/".join(parts[:end]) for end in range(1, len(parts)))]
 
 
 def markdown_files(root: Path, excludes: tuple[str, ...], tree: Tree | None = None) -> list[str]:
@@ -265,12 +324,10 @@ def check_file(
     top-level folders in [tops], so examples such as ``path/to/file.py`` are skipped.  [text] is
     what the file holds, when that is not what is on the disk.
     """
-    if text is None:
-        try:
-            text = (root / doc).read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            return []
     tree = tree or Tree(root)
+    text = tree.text(doc) if text is None else text
+    if text is None:
+        return []
     base = (root / doc).parent
     folder = posixpath.dirname(doc)
     findings: list[Finding] = []
@@ -351,6 +408,13 @@ def check_file(
             if path is not None and any(_present(tree, up, path) for up in (folder, *path_roots)):
                 continue
             if others is not None:
+                if path is None:
+                    # `src/face.js` in `desk/README.md`: a path from the page's own folder, or from
+                    # one above it, is this repository's, whatever another one has at its top.
+                    beside = _code_path(span, {span.strip().split("/", 1)[0]})
+                    ups = (folder, *path_roots)
+                    if beside is not None and any(_present(tree, up, beside) for up in ups):
+                        continue
                 if about is None:
                     about = others.named_in(_paragraph(lines, number))
                 if others.has(span, about):
@@ -607,13 +671,14 @@ def _excluded(path: str, patterns: tuple[str, ...]) -> bool:
     )
 
 
-def _git_files(root: Path, *options: str) -> list[str] | None:
+def _git_files(root: Path, *options: str, env: dict[str, str] | None = None) -> list[str] | None:
     """The files ``git ls-files`` lists under [root] with [options], or None outside git."""
     try:
         done = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z", *options],
             capture_output=True,
             check=False,
+            env=env,
         )
     except OSError:
         return None

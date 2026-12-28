@@ -10,7 +10,7 @@
 | `--exclude GLOB` | Skip the Markdown files that match, at the top of the repository or in any folder. Give it more than once for more. |
 | `--links-only` | Check links only, not paths written as code. |
 | `--since REV` | Also report the functions, classes and settings that the code defined at `REV` and no longer defines, where a doc still names them in code (see [names](../00_overview/01_how_it_works.md#names-with---since)), and code that changed since `REV` without the page that describes it (see [pages](05_pages_and_code.md)). Needs a git repository. |
-| `--staged` | The same for the commit being made: what is staged, compared with the last commit. Not with `--since`. |
+| `--staged` | The same for the commit being made: [what is staged](../00_overview/01_how_it_works.md#the-commit-being-made-with---staged), compared with the last commit. Not with `--since`. |
 | `--message FILE` | With `--staged`, the file that holds the commit's message, which can say [why no page needs a change](05_pages_and_code.md#when-a-page-needs-no-change). |
 | `--pages` | Also report code that no page describes. |
 | `--new-only` | With `--since` or `--staged`, leave out [what was wrong before the change](05_pages_and_code.md#in-a-repository-with-old-faults). |
@@ -105,6 +105,12 @@ names both:
 README.md:5: src/refunds.py does not exist
 docs/guide.md:12: refund is no longer defined (it was in shop/app.py)
 1 reference to a missing file and 1 reference to a removed name in 2 of 3 Markdown files
+```
+
+With `--staged`, a file that is on your disk and was not added is named so:
+
+```text
+docs/guide.md:9: src/shop/export.py is not in this commit: it was not added
 ```
 
 With `--new-only`, a line counts what was there before and is not listed:
