@@ -15,7 +15,7 @@ from __future__ import annotations
 import posixpath
 import re
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -117,8 +117,17 @@ _AFTER_A_NAME = ("=", ";", ",", ")", "[", "(", "{", ":")
 class _File(Reading):
     """What one C or C++ file defines and uses."""
 
-    def __init__(self, tokens: Tokens, plain: bool | None, tested: bool, uses: bool = True) -> None:
+    def __init__(
+        self,
+        tokens: Tokens,
+        plain: bool | None,
+        tested: bool,
+        uses: bool = True,
+        naming: Collection[str] = (),
+    ) -> None:
         super().__init__(tokens)
+        self.naming = naming
+        """The macros that write what they are given first as it is."""
         self.plain = not self._is_c_plus_plus() if plain is None else plain
         """Whether it is C, where every word of C++ is a name like another."""
         self.tested = tested
@@ -683,6 +692,9 @@ class _File(Reading):
                 raise self.not_read(at)
             if not self.sign(at + 1, "("):
                 self._name(at, "constant", owner)
+            elif self.words[at] in self.naming and self.kinds[at + 2] == NAME:
+                # ROW(PAID, 2), after #define ROW(name, at) name = at
+                self._name(at + 2, "constant", owner)
             while at < closes and not self.sign(at, ","):
                 at = self.tokens.after(at)
             at += 1
@@ -1215,6 +1227,7 @@ UNSEEN = (
     "In C and C++, a file that uses a member without naming the class or struct is not seen, nor "
     "is what a macro makes, nor an include that the build finds in a folder of its own."
 )
+UNIMPORTED = "through an include"
 CAUTIOUS = True
 SIGNS = ("::", ".", "#")
 TWICE = frozenset({"class", "enum", "struct", "union"})
@@ -1255,7 +1268,7 @@ def _read(path: str, source: bytes, uses: bool) -> tuple[Written, _File]:
     file = None
     for again in range(_TRIES, -1, -1):
         try:
-            file = _File(tokens, _plain(path), is_test(path), uses)
+            file = _File(tokens, _plain(path), is_test(path), uses, written.naming)
             break
         except RecursionError:
             raise Unreadable("line 1: nested too deeply") from None

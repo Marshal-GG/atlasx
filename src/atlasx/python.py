@@ -19,6 +19,7 @@ LANGUAGES = {"Python": (".py", ".pyi")}
 ENDINGS = LANGUAGES["Python"]
 SEPARATOR = "."
 UNSEEN = "An import made at run time, by importlib or __import__, is not seen."
+UNIMPORTED = "without an import"
 CAUTIOUS = False
 SIGNS = (".",)
 TWICE = frozenset({"class", "function"})

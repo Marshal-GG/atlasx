@@ -7,6 +7,7 @@ name is looked for in a package and not in a file.
 from __future__ import annotations
 
 import posixpath
+import re
 from collections import defaultdict
 from collections.abc import Iterator
 
@@ -20,6 +21,19 @@ _COMMON = frozenset(
     | {"run", "set", "size", "toString", "use", "with"}
 )
 """What a value of nearly any type may have itself."""
+
+
+_BUILT = re.compile(r"(?:^|/)src/(?:main|\w+Main)/")
+"""Where the code that others use is, as Gradle and Maven name it."""
+
+
+def tells(path: str) -> tuple[list[str], str]:
+    """The folders and the name that tell whether the file at [path] is a test.  In ``src/main``
+    only the folders before it do: ``src/main/java/org/junit/RepeatedTest.java`` is no test."""
+    if built := _BUILT.search(path):
+        return path[: built.start()].split("/"), ""
+    *folders, name = path.split("/")
+    return folders, name
 
 
 class Linker:

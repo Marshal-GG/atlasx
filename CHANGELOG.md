@@ -27,7 +27,8 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts` and `.tsx` files. The atlas follows their imports, also
   through `index` files, `paths` in `tsconfig.json` and the packages of a workspace, and counts the
   tests that import a file or a name. With `--since`, a name from these files is reported only when
-  its word is nowhere in the repository any more, except in Markdown files and comments.
+  its word is nowhere in the repository any more, except in Markdown files, `.mdx` pages and
+  comments.
 - Dart, in the atlas and in `atlasx check --since`, with its packages, exports and parts. See
   `docs/01_guide/04_languages.md`.
 - Rust, in the atlas and in `atlasx check --since`, with the modules of a crate, the crates of a
@@ -48,6 +49,10 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   now is not reported.
 - With `--since`, a method such as `Ledger.post` is also reported when its class went and another
   class has a `post`, in Python, JavaScript and TypeScript.
+- `atlasx dependents` and `atlasx tests` of a method or a field name the files that use one called
+  that without naming its class, when nothing else is called so: they may depend on it too.
+- With `--since`, a name that only a test, test data or an example defined is reported only in the
+  docs beside that code, and no longer in every doc that writes the same word.
 - With `--since`, your own git settings for `git grep`, such as `grep.lineNumber`, no longer change
   what is reported.
 - With `--since`, lists of breaking changes, notes in `.changeset`, and changelogs and release notes

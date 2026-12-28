@@ -244,6 +244,66 @@ def test_dependents_of_a_method_must_use_its_name(tmp_path):
     assert files_of(questions.dependents(known(tmp_path), "Tree.exists")) == ["checks.py"]
 
 
+LEDGER = "class Ledger:\n    total = 0\n    def post(self):\n        self.post()\n"
+
+
+def said_of_others(root: Path, name: str, ask=questions.dependents) -> list[str]:
+    """What the answer says of the files that may use [name]."""
+    return [line for line in (ask(known(root), name).note or "").split("\n") if "may mean" in line]
+
+
+def test_dependents_of_a_method_name_the_files_that_may_mean_it(tmp_path):
+    write(
+        tmp_path,
+        {
+            "core.py": LEDGER,
+            "app.py": "from core import Ledger\nLedger().post()\n",
+            "one.py": "def run(book):\n    book.post()\n    book.repost()\n",
+            "sub/two.py": "def run(books):\n    books.first.post()\n",
+            "post.py": "def repost():\n    repost()\n",
+            "mail.py": "from letters import Ledger\nLedger().post()\nx = Ledger()\nx.post()\n",
+            "web.js": "export function run(book) { book.post(); }\n",
+        },
+    )
+    assert files_of(questions.dependents(known(tmp_path), "Ledger.post")) == ["app.py", "core.py"]
+    said = "2 more files use a .post without naming Ledger, and may mean this one: "
+    assert said_of_others(tmp_path, "Ledger.post") == [f"{said}one.py and sub/two.py."]
+    assert said_of_others(tmp_path, "Ledger") == said_of_others(tmp_path, "core.py") == []
+    assert said_of_others(tmp_path, "Ledger.total") == said_of_others(tmp_path, "repost") == []
+
+
+@pytest.mark.parametrize(
+    "other", ["class Letter:\n    def post(self):\n        pass\n", "def post():\n    pass\n"]
+)
+def test_nothing_is_said_of_a_method_when_something_else_is_called_so(tmp_path, other):
+    use = "def run(book):\n    book.post()\n"
+    write(tmp_path, {"core.py": LEDGER, "a.py": use})
+    assert len(said_of_others(tmp_path, "Ledger.post")) == 1
+    write(tmp_path, {"mail.py": other})
+    assert said_of_others(tmp_path, "Ledger.post") == []
+
+
+def test_five_of_the_files_that_may_mean_a_method_are_named(tmp_path):
+    use = "def run(book):\n    book.post()\n"
+    write(tmp_path, {"core.py": LEDGER} | {f"{name}.py": use for name in "abcde"})
+    assert said_of_others(tmp_path, "Ledger.post")[0].endswith(
+        "one: a.py, b.py, c.py, d.py and e.py."
+    )
+    write(tmp_path, {"f.py": use, "g.py": use})
+    assert said_of_others(tmp_path, "Ledger.post")[0].endswith(
+        "one: a.py, b.py, c.py, d.py, e.py and 2 more."
+    )
+
+
+def test_only_tests_are_named_where_tests_are_asked_for(tmp_path):
+    use = "def run(book):\n    book.post()\n"
+    write(tmp_path, {"core.py": LEDGER, "a.py": use, "tests/test_a.py": use})
+    assert said_of_others(tmp_path, "Ledger.post", questions.tests) == [
+        "1 more test file uses a .post without naming Ledger, and may mean this one: "
+        "tests/test_a.py."
+    ]
+
+
 def test_dependents_include_a_use_in_the_name_s_own_file(tmp_path):
     write(tmp_path, {"core.py": "def helper():\n    pass\ndef run():\n    helper()\n"})
     answer = questions.dependents(known(tmp_path), "helper")

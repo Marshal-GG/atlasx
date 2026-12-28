@@ -74,6 +74,9 @@ class Written:
         self.includes: list[tuple[str, bool, int]] = []
         """``(path, whether it stands in quotes, where)``."""
         self.macros: list[tuple[str, int]] = []
+        self.naming: set[str] = set()
+        """The macros that write what they are given first as it is: ``#define ROW(name, at) name =
+        at``."""
         self.uses: set[str] = set()
         self.first = len(text)
         """Where the first line for the preprocessor starts."""
@@ -184,6 +187,9 @@ class Written:
         body = said[found.end() :]
         if name != self._guard or body.strip():
             self.macros.append((name, at))
+        first = _WORD.match((takes or "").lstrip(" ("))
+        if first and re.match(rf"\s*{re.escape(first.group())}\b(?!\s*##)", body):
+            self.naming.add(name)
         self._read(body, frozenset(_WORD.findall(takes or "")))
 
     def _read(self, said: str, own: frozenset[str] = frozenset()) -> None:

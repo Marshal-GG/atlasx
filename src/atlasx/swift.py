@@ -864,6 +864,7 @@ UNSEEN = (
     "In Swift, a file that uses a member of a type without naming the type is not seen, nor is "
     "what Objective-C code or generated code uses."
 )
+UNIMPORTED = "without an import"
 CAUTIOUS = True
 SIGNS = (".", "#", "::")
 TWICE = frozenset({"actor", "class", "enum", "function", "macro", "protocol", "struct", "type"})

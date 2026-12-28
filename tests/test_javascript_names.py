@@ -117,6 +117,7 @@ def test_a_word_in_a_comment_or_another_doc_does_not_keep_a_name(tmp_path):
         {
             "src/shop.js": "// give() was refund() before\nexport function give() {}\n",
             "docs/money.md": "`refund` and refund\n",
+            "docs/refund.mdx": "import { Tabs } from '@site/tabs'\n\n<Tabs>`refund`</Tabs>\n",
         },
     )
     assert named(tmp_path) == [(1, "refund", "src/shop.js")]

@@ -55,7 +55,8 @@ in a `drafts` folder wherever it is. Letter case counts.
 
 `pages`, `pages-exclude`, `code` and `tests` say which code needs a page: see
 [pages and code](05_pages_and_code.md#settings). `records`, `tests`, `python-roots` and `index` are the
-atlas's: see [the atlas](03_the_atlas.md#settings).
+atlas's: see [the atlas](03_the_atlas.md#settings). `tests` counts for `--since` too, which reports what
+only a test defined in the docs beside that test alone.
 
 ### Paths that are somewhere else
 

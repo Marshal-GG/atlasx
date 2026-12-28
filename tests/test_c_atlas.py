@@ -95,9 +95,9 @@ USER = '#include "shop/ledger.h"\n'
     [
         ("LIMIT", "int a = LIMIT;", "imports LIMIT from shop/ledger.h"),
         ("ledger", "struct ledger *a;", "imports ledger from shop/ledger.h"),
-        ("post", "int f(void) { return post(0); }", "uses post without an import"),
-        ("total", "int f(void) { return total; }", "uses total without an import"),
-        ("hidden", "struct hidden *a;", "uses hidden without an import"),
+        ("post", "int f(void) { return post(0); }", "uses post through an include"),
+        ("total", "int f(void) { return total; }", "uses total through an include"),
+        ("hidden", "struct hidden *a;", "uses hidden through an include"),
         ("ledger.rows", "int f(struct ledger *a) { return a->rows; }", None),
     ],
 )
@@ -113,7 +113,7 @@ def test_a_name_leads_over_an_include_of_an_include(tmp_path):
         tmp_path,
         {**MONEY, "app/all.h": USER, "app/a.c": '#include "all.h"\nint a = LIMIT + post(0);\n'},
     )
-    assert ("app/a.c", "uses LIMIT without an import") in dependents(tmp_path, "LIMIT")
+    assert ("app/a.c", "uses LIMIT through an include") in dependents(tmp_path, "LIMIT")
     assert files(tmp_path, "post") == ["app/a.c"]
     assert "app/a.c" in files(tmp_path, HEADER)
 
@@ -237,7 +237,7 @@ def test_a_file_that_holds_the_functions_of_a_class_has_who_calls_them(tmp_path)
     assert files(tmp_path, "shop/ledger.cc") == ["app/calls.cc", "app/calls_test.cc"]
     found = questions.tests(known(tmp_path), "shop/ledger.cc")
     assert [(row["file"], row["what"]) for row in found.rows] == [
-        ("app/calls_test.cc", "1 test; uses Ledger without an import")
+        ("app/calls_test.cc", "1 test; uses Ledger through an include")
     ]
 
 

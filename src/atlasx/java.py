@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from atlasx.javascript import _generated
-from atlasx.packages import BUILDS, Linker
+from atlasx.packages import BUILDS, Linker, tells
 from atlasx.reader import HOLDS_NAMES, Edge
 from atlasx.scanner import (
     END,
@@ -516,6 +516,7 @@ UNSEEN = (
     "In Java, a file that uses a member of a class without naming the class is not seen, nor is "
     "what Kotlin code or generated code uses."
 )
+UNIMPORTED = "without an import"
 CAUTIOUS = True
 SIGNS = (".", "#", "::")
 TWICE = frozenset({"annotation", "class", "enum", "interface", "record"})
@@ -652,7 +653,7 @@ _TEST_FILE = re.compile(r"Test[A-Z]\w*\.java|\w*(?:Tests?|TestCase|IT)\.java")
 
 
 def is_test(path: str) -> bool:
-    *folders, name = path.split("/")
+    folders, name = tells(path)
     return any(map(_TEST_FOLDER.fullmatch, folders)) or bool(_TEST_FILE.fullmatch(name))
 
 

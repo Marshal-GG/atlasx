@@ -598,3 +598,30 @@ def test_what_is_not_read_is_refused_with_its_line(text):
     assert entry(text)["error"].startswith("line ")
     assert c.definitions("a.cc", text.encode()) is None
     assert c.bindings("a.cc", text.encode()) is None
+
+
+@pytest.mark.parametrize(
+    ("macro", "found"),
+    [
+        ("#define ROW(name, at) name = (at)", True),
+        ("#define ROW( name, at ) name OLD(at) \\\n  = (at)", True),
+        ("#define ROW(name) name", True),
+        # What such a macro makes has another name.
+        ("#define ROW(name, at) ROW_##name = (at)", False),
+        ("#define ROW(name, at) name##_ROW = (at)", False),
+        ("#define ROW(name, at) name ## _ROW = (at)", False),
+        ("#define ROW(name, at) names = (at)", False),
+        ("#define ROW(at, name) name = (at)", False),
+        ("#define ROW NOTHING", False),
+        ("", False),
+    ],
+)
+def test_a_constant_that_a_macro_writes_as_it_is_given(macro, found):
+    text = f"{macro}\nenum kind {{ PLAIN, ROW(PAID, 2), LAST }};\n"
+    names = [name for name, kind, _ in c.read("a.h", text.encode()).defines if kind == "constant"]
+    assert names == (["PLAIN", "PAID", "LAST"] if found else ["PLAIN", "LAST"])
+
+
+def test_a_macro_in_an_enum_that_is_given_no_name():
+    text = "#define ROW(name) name\nenum kind { ROW(), ROW(1), LAST };\n"
+    assert [name for name, *_ in c.read("a.h", text.encode()).defines] == ["kind", "LAST", "ROW"]

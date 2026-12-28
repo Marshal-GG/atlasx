@@ -654,6 +654,7 @@ UNSEEN = (
     "In Dart, a file that uses a member of a class without naming the class is not seen, nor is "
     "what generated code uses."
 )
+UNIMPORTED = "without an import"
 CAUTIOUS = True
 SIGNS = (".", "#")
 TWICE = frozenset({"class", "enum", "extension", "function", "mixin", "type"})
@@ -943,6 +944,9 @@ def in_star(entry: dict, name: str) -> bool:
 
 def is_test(path: str) -> bool:
     *folders, name = path.split("/")
+    if "lib" in folders:
+        # What a package gives others is there: `lib/shop_test.dart` helps them with their tests.
+        folders, name = folders[: folders.index("lib")], ""
     return name.endswith("_test.dart") or not {"test", "integration_test"}.isdisjoint(folders)
 
 

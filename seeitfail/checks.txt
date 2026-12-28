@@ -5606,7 +5606,7 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
 expect: FAILED tests/test_kotlin_atlas.py::test_a_name_comes_from_the_file_of_its_package_that_defines_it
 --- old
-                        how = f"uses {owner} without an import"
+                        how = f"uses {owner} {self.readers[definition.file].UNIMPORTED}"
 --- new
                         pass
 --- end
@@ -5616,7 +5616,7 @@ file: src/atlasx/questions.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin_atlas.py
 expect: FAILED tests/test_kotlin_atlas.py::test_tests_that_cover_a_file_or_a_name_are_counted
 --- old
-                what = f"uses {spoken(edge.names[:3], 'and')} without an import"
+                what = f"uses {spoken(edge.names[:3], 'and')} {atlas.readers[name].UNIMPORTED}"
 --- new
                 pass
 --- end
@@ -9461,4 +9461,511 @@ expect: FAILED tests/test_atlas.py::test_a_listed_file_that_cannot_be_read_is_le
 if digest is not None and entry
 --- new
 if isinstance(entry, dict) and entry
+--- end
+
+=== names: a test's own name is meant only in its folder
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_a_name_of_a_test_or_an_example_is_reported_only_beside_it[python]
+--- old
+        if self.apart is None or before > 1:
+            return True
+--- new
+        if True:
+            return True
+--- end
+
+=== names: the doc is inside the folder of tests
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_docs_that_can_mean_a_name_of_a_test
+--- old
+return folder.startswith(self.apart) and self.file
+--- new
+return self.file
+--- end
+
+=== names: the doc is beside the test or above it
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_docs_that_can_mean_a_name_of_a_test
+--- old
+folder.startswith(self.apart) and self.file.startswith(folder)
+--- new
+folder.startswith(self.apart)
+--- end
+
+=== names: what is written after a test's class is the test's own
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_a_member_of_a_class_of_a_test_is_the_test_s_own_too
+--- old
+ and entry.meant_in(doc, start):
+--- new
+:
+--- end
+
+=== names: a doc that cannot mean a test's name may mean the code's
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_a_name_that_the_code_and_a_test_defined_is_the_code_s
+--- old
+        if not entry.meant_in(doc, len(parts) - size):
+            continue
+--- new
+        if not entry.meant_in(doc, len(parts) - size):
+            return None
+--- end
+
+=== names: examples are apart from the code
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[examples/till/tests/app.py-examples/]
+--- old
+            _EXAMPLES.search(inside)
+            or 
+--- new
+            
+--- end
+
+=== names: a whole folder is named example
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[shop/counterexample/app.py-None]
+--- old
+r"(?:^|/)(?<!\bcom/)
+--- new
+r"(?<!\bcom/)
+--- end
+
+=== names: a folder with more in its name holds no examples
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[shop/examples_of/app.py-None]
+--- old
+[Ee]xamples?/$")
+--- new
+[Ee]xamples?")
+--- end
+
+=== names: one example is one too
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[shop/example/app.py-shop/example/]
+--- old
+[Ee]xamples?/$")
+--- new
+[Ee]xamples/$")
+--- end
+
+=== names: a folder may be written Examples
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_a_name_of_a_test_or_an_example_is_reported_only_beside_it[swift]
+--- old
+[Ee]xamples?/$")
+--- new
+examples?/$")
+--- end
+
+=== names: com.example is a package
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[src/main/java/com/example/shop/App.java-None]
+--- old
+(?<!\bcom/)
+--- new
+--- end
+
+=== names: org.example is a package
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[src/main/java/org/example/App.java-None]
+--- old
+(?<!\borg/)
+--- new
+--- end
+
+=== names: net.example is a package
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[src/main/kotlin/net/example/App.kt-None]
+--- old
+(?<!\bnet/)
+--- new
+--- end
+
+=== names: only a whole folder com is of a package
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[telecom/example/app.py-telecom/example/]
+--- old
+(?<!\bcom/)
+--- new
+(?<!com/)
+--- end
+
+=== names: the outermost folder of tests is found
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[tests/unit/money/test_app.py-tests/]
+--- old
+            or reader.is_test(inside + other)
+
+--- new
+--- end
+
+=== names: only the folder tells which folder holds tests
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[shop/money/test_app.py-shop/money/]
+--- old
+other = "A" + posixpath.splitext(name)[1]
+--- new
+other = name
+--- end
+
+=== names: data that tests read is apart from the code
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[money/testdata/shop.go-money/testdata/]
+--- old
+TEST_DATA + tests)
+--- new
+tests)
+--- end
+
+=== names: a file named as a test is one in any folder
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_folder_of_tests_or_examples_that_holds_a_file[shop/money/test_app.py-shop/money/]
+--- old
+return inside if reader.is_test(path) or _excluded(path, tests) else None
+--- new
+return inside if _excluded(path, tests) else None
+--- end
+
+=== names: a file that the tests setting names is a test
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_tests_setting_says_what_else_is_a_test
+--- old
+return inside if reader.is_test(path) or _excluded(path, tests) else None
+--- new
+return inside if reader.is_test(path) else None
+--- end
+
+=== names: a folder that the tests setting names holds tests
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_tests_setting_says_what_else_is_a_test
+--- old
+TEST_DATA + tests)
+--- new
+TEST_DATA)
+--- end
+
+=== names: the tests setting is used
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_the_tests_setting_says_what_else_is_a_test
+--- old
+        tests = tuple(settings.get("tests", []))
+--- new
+        tests = ()
+--- end
+
+=== C: a name taken over includes is said to be
+file: src/atlasx/c.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_c_atlas.py
+expect: FAILED tests/test_c_atlas.py::test_a_name_leads_over_an_include_of_an_include
+--- old
+UNIMPORTED = "through an include"
+--- new
+UNIMPORTED = "without an import"
+--- end
+
+=== C: a constant that a macro lists in an enum is one
+file: src/atlasx/c.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_c.py
+expect: FAILED tests/test_c.py::test_a_constant_that_a_macro_writes_as_it_is_given[#define ROW(name) name-True]
+--- old
+is_test(path), uses, written.naming)
+--- new
+is_test(path), uses)
+--- end
+
+=== C: only a macro that writes a name as it is given lists one
+file: src/atlasx/c.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_c.py
+expect: FAILED tests/test_c.py::test_a_constant_that_a_macro_writes_as_it_is_given[-False]
+--- old
+elif self.words[at] in self.naming and self.kinds
+--- new
+elif self.kinds
+--- end
+
+=== C: only a name that a macro is given in an enum is a constant
+file: src/atlasx/c.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_c.py
+expect: FAILED tests/test_c.py::test_a_macro_in_an_enum_that_is_given_no_name
+--- old
+in self.naming and self.kinds[at + 2] == NAME:
+--- new
+in self.naming:
+--- end
+
+=== C: a macro that adds to the name it is given makes another
+file: src/atlasx/preprocessor.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_c.py
+expect: FAILED tests/test_c.py::test_a_constant_that_a_macro_writes_as_it_is_given[#define ROW(name, at) name##_ROW = (at)-False]
+--- old
+\b(?!\s*##)"
+--- new
+\b"
+--- end
+
+=== C: the whole name is what a macro writes
+file: src/atlasx/preprocessor.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_c.py
+expect: FAILED tests/test_c.py::test_a_constant_that_a_macro_writes_as_it_is_given[#define ROW(name, at) names = (at)-False]
+--- old
+\b(?!\s*##)"
+--- new
+(?!\s*##)"
+--- end
+
+=== the atlas names the files that may use a method
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_method_name_the_files_that_may_mean_it
+--- old
+    if len(definitions) == 1 and not files:
+
+--- new
+    if False:
+
+--- end
+
+=== the atlas names no file that may use what is no member
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_method_name_the_files_that_may_mean_it
+--- old
+        if len(definition.parts) == 1 or any(
+--- new
+        if any(
+--- end
+
+=== the atlas names no file twice that uses a member
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_method_name_the_files_that_may_mean_it
+--- old
+            if name not in known
+            and self
+--- new
+            if self
+--- end
+
+=== the atlas names no file of another language for a member
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_method_name_the_files_that_may_mean_it
+--- old
+            and self.readers[name] is reader
+
+--- new
+--- end
+
+=== the atlas looks for a member after a dot
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_method_name_the_files_that_may_mean_it
+--- old
+used.endswith(f".{member}")
+--- new
+used.endswith(member)
+--- end
+
+=== the atlas names five of the files that may use a member
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_five_of_the_files_that_may_mean_a_method_are_named
+--- old
+    listed = found[:_NAMED]
+
+--- new
+    listed = found[:]
+
+--- end
+
+=== the atlas says how many more files may use a member
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_five_of_the_files_that_may_mean_a_method_are_named
+--- old
+    if len(found) > _NAMED:
+
+--- new
+    if False:
+
+--- end
+
+=== the atlas names only tests that may use a member where tests are asked for
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_only_tests_are_named_where_tests_are_asked_for
+--- old
+if atlas.is_test(name) or not tests_only]
+--- new
+]
+--- end
+
+=== the atlas says nothing of a member whose name something else has
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_nothing_is_said_of_a_method_when_something_else_is_called_so[def post():\n    pass\n]
+--- old
+len(definition.parts) == 1 or any(other.parts != definition.parts for other in same)
+--- new
+len(definition.parts) == 1
+--- end
+
+=== the atlas names the files that may use a member in order
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_five_of_the_files_that_may_mean_a_method_are_named
+--- old
+for name, entry in sorted(self.code.items())
+            if name not in known
+--- new
+for name, entry in reversed(sorted(self.code.items()))
+            if name not in known
+--- end
+
+=== names: a page in .mdx does not keep a name
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript_names.py
+expect: FAILED tests/test_javascript_names.py::test_a_word_in_a_comment_or_another_doc_does_not_keep_a_name
+--- old
+    ":(top,exclude,glob,icase)**/*.mdx",
+
+--- new
+--- end
+
+=== names: two words of the module say that a test's name is meant
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_a_name_of_a_test_with_its_package_before_it_is_meant_in_any_doc
+--- old
+self.apart is None or before > 1:
+--- new
+self.apart is None:
+--- end
+
+=== names: one word before a test's name does not say what is meant
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_a_name_of_a_test_with_its_package_before_it_is_meant_in_any_doc
+--- old
+before > 1:
+--- new
+before > 0:
+--- end
+
+=== names: the words before a test's class count
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names_apart.py
+expect: FAILED tests/test_names_apart.py::test_a_name_of_a_test_with_its_package_before_it_is_meant_in_any_doc
+--- old
+entry.meant_in(doc, start)
+--- new
+entry.meant_in(doc, 0)
+--- end
+
+=== Java: what is in src/main is no test
+file: src/atlasx/java.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_java.py
+expect: FAILED tests/test_java.py::test_a_test_is_known_by_its_folder_or_its_name[src/main/java/org/junit/RepeatedTest.java-False]
+--- old
+    folders, name = tells(path)
+
+--- new
+    *folders, name = path.split("/")
+
+--- end
+
+=== Kotlin: what is in src/main is no test
+file: src/atlasx/kotlin.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_test_is_told_by_its_name_or_its_folder[src/main/kotlin/ShopTest.kt-False]
+--- old
+    folders, name = tells(path)
+
+--- new
+    *folders, name = path.split("/")
+
+--- end
+
+=== Kotlin: what is in src/commonMain is no test
+file: src/atlasx/packages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_kotlin.py
+expect: FAILED tests/test_kotlin.py::test_a_test_is_told_by_its_name_or_its_folder[src/commonMain/kotlin/test/Shop.kt-False]
+--- old
+src/(?:main|\w+Main)/
+--- new
+src/main/
+--- end
+
+=== Java: src/main in a folder of tests is of the tests
+file: src/atlasx/packages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_java.py
+expect: FAILED tests/test_java.py::test_a_test_is_known_by_its_folder_or_its_name[src/dockerTest/shop/src/main/java/A.java-True]
+--- old
+return path[: built.start()].split("/"), ""
+--- new
+return [], ""
+--- end
+
+=== Java: a folder that only ends as src/main does is another
+file: src/atlasx/packages.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_java.py
+expect: FAILED tests/test_java.py::test_a_test_is_known_by_its_folder_or_its_name[domain/main/test/A.java-True]
+--- old
+r"(?:^|/)src/(?:main
+--- new
+r"(?:^|/)\w+/(?:main
+--- end
+
+=== Dart: what is in lib is no test
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_test_is_known_by_its_name_or_folder[lib/shop_test.dart-False]
+--- old
+    if "lib" in folders:
+
+--- new
+    if False:
+
+--- end
+
+=== Dart: lib in a folder of tests is of the tests
+file: src/atlasx/dart.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_dart.py
+expect: FAILED tests/test_dart.py::test_a_test_is_known_by_its_name_or_folder[test/shop/lib/shop.dart-True]
+--- old
+folders[: folders.index("lib")], ""
+--- new
+[], ""
+--- end
+
+=== the atlas names no file that may use a member and names a class called so
+file: src/atlasx/questions.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_questions.py
+expect: FAILED tests/test_questions.py::test_dependents_of_a_method_name_the_files_that_may_mean_it
+--- old
+            and owner not in entry.get("uses", ())
+
+--- new
 --- end

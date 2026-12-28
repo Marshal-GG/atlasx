@@ -146,7 +146,15 @@ be told apart, so atlasx compares two versions of the code:
    there, counts as present. So does a name that code in another language defines, and a name in a
    file that cannot be read. Of a method, `Class.method`, both words must be present: another class
    may well have a method called the same.
-5. **Each code span in the live docs is matched** against the names that went: the docs atlasx
+5. **A name that only a test or an example defined** is reported in the docs beside that code alone:
+   in its folder, or in a folder above it that is still part of the tests or examples. For
+   `shop/tests/unit/orders.py` those are the docs in `shop/tests/unit` and in `shop/tests`, and not
+   those in `shop`. Elsewhere, a doc that writes `user` or `app.load` nearly always means something
+   else. One that writes two words of the module, as in `shop.test_client.Client`, does not. A file
+   is one of these when the atlas counts it as a test, the `tests` setting included, or when it is
+   in a folder named `example`, `examples`, `testdata` or `__fixtures__`. The packages
+   `com.example`, `org.example` and `net.example` of Java and Kotlin do not count as such a folder.
+6. **Each code span in the live docs is matched** against the names that went: the docs atlasx
    already checks, less the records of the past (below) and those `names-exclude` names, outside
    code blocks and lines with the ignore marker.
 
@@ -181,11 +189,12 @@ names counted are:
 A script wrapped whole in a function called at once, `(function () { ... })()`, is read inside it.
 
 A scanner cannot see every way in which a name is made, so **a name from these files is reported
-only when its word is nowhere in the repository any more**, except in Markdown files and in the
-comments of JavaScript and TypeScript. A comment that defines something, as `@typedef` does, still
-keeps the names in it. A key of an object, a function inside another, the text that names an event,
-a file called that, or the same word in a file of any other language keeps it. So a common word
-such as `open` is seldom reported, and a name such as `refundOrder` is, as soon as nothing uses it.
+only when its word is nowhere in the repository any more**, except in Markdown files, in `.mdx`
+pages and in the comments of JavaScript and TypeScript. A comment that defines something, as
+`@typedef` does, still keeps the names in it. A key of an object, a function inside another, the
+text that names an event, a file called that, or the same word in a file of any other language keeps
+it. So a common word such as `open` is seldom reported, and a name such as `refundOrder` is, as soon
+as nothing uses it.
 
 A doc's `Ledger.tsx` is a file, and is not taken for a member of the class `Ledger`.
 

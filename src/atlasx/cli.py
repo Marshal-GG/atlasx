@@ -457,6 +457,7 @@ def _check(args: argparse.Namespace) -> int:
         path_roots = _path_roots(root, settings)
         message = None if args.message is None else _message_in(Path(args.message))
         index = settings.get("index", atlas.DEFAULT_INDEX)
+        tests = tuple(settings.get("tests", []))
     except (OSError, ValueError) as error:
         print(f"atlasx: {error}", file=sys.stderr)
         return 2
@@ -472,9 +473,11 @@ def _check(args: argparse.Namespace) -> int:
             change = known.compare(message=message)
             # Before the first commit there is nothing a name could have gone from.
             if _git(root, "rev-parse", "--verify", "--quiet", "HEAD") is not None:
-                names = check_names(root, "HEAD", excludes, names_excludes + records, index)
+                left_out = names_excludes + records
+                names = check_names(root, "HEAD", excludes, left_out, index, tests)
         elif args.since is not None:
-            names = check_names(root, args.since, excludes, names_excludes + records, index)
+            left_out = names_excludes + records
+            names = check_names(root, args.since, excludes, left_out, index, tests)
             change = known.compare(since=args.since)
     except RevisionError as error:
         print(f"atlasx: {error}", file=sys.stderr)

@@ -64,7 +64,8 @@ language. What differs is in one module for each, such as `src/atlasx/python.py`
 `src/atlasx/scanner.py`, which cuts a file into tokens and pairs its brackets for any language.
 
 1. Write a module that offers what `Reader` in `src/atlasx/reader.py` lists, with the standard
-   library only.
+   library only. `UNIMPORTED` in it is how an answer says that a file takes a name which none of its
+   imports names.
 2. Name it in `READERS`, in `src/atlasx/languages.py`.
 3. Where it cannot be sure, let it say nothing, or that the file cannot be read. With `--since`, a
    reader that cannot see every way a name is made sets `CAUTIOUS`: a name then counts as gone only

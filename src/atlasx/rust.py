@@ -798,6 +798,7 @@ UNSEEN = (
     "In Rust, a file that uses a method or a field without naming the type is not seen, nor is "
     "what a macro makes."
 )
+UNIMPORTED = "without an import"
 CAUTIOUS = True
 SIGNS = ("::", ".", "#")
 TWICE = frozenset({"enum", "function", "macro", "struct", "trait", "type", "union"})

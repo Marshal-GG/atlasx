@@ -19,6 +19,7 @@ from pathlib import Path
 from atlasx.check import (
     _CODE,
     IGNORE_MARKER,
+    TEST_DATA,
     _excluded,
     _fenced,
     _plain,
@@ -56,6 +57,11 @@ _FILE_ENDINGS = frozenset(
     | {"astro", "css", "html", "json", "less", "map", "md", "mdx", "scss", "svelte", "vue", "wasm"}
     | {"c", "cc", "cpp", "cs", "dart", "go", "h", "java", "kt", "php", "rb", "rs", "sql", "swift"}
 )
+
+
+# Code in these shows how the project's own is used.  In `com/example` it is a package instead, the
+# one that new projects in Java and Kotlin are made with.
+_EXAMPLES = re.compile(r"(?:^|/)(?<!\bcom/)(?<!\bnet/)(?<!\borg/)[Ee]xamples?/$")
 
 
 def about_the_past(doc: str) -> bool:
@@ -107,6 +113,18 @@ class _Gone:
     """What can come before the name, such as ``atlasx.check`` and ``check``."""
     reader: Reader
     """The language it was defined in."""
+    apart: str | None = None
+    """For a test, test data or an example, the folder of them, with a slash after it."""
+
+    def meant_in(self, doc: str, before: int) -> bool:
+        """Whether [doc] can mean this name, when it writes so many words [before] it.  Of a test's
+        or an example's own names only a doc beside it or above it in the folder of tests or
+        examples does: elsewhere a doc that writes ``user`` or ``app.load`` nearly always means
+        something else.  Two words more, as in ``shop.test_client.Client``, say which it is."""
+        if self.apart is None or before > 1:
+            return True
+        folder = posixpath.dirname(doc) + "/"
+        return folder.startswith(self.apart) and self.file.startswith(folder)
 
     @property
     def word(self) -> str:
@@ -126,6 +144,7 @@ def check_names(
     excludes: tuple[str, ...],
     names_excludes: tuple[str, ...] = (),
     index: str = "",
+    tests: tuple[str, ...] = (),
 ) -> list[NameFinding]:
     """The places in [root]'s docs that name, in code, what its code no longer defines.
 
@@ -133,11 +152,12 @@ def check_names(
     files on the disk now.  The docs read are those [excludes] leave, less the
     records of the past and those [names_excludes] matches.  [index] is where the
     atlas is kept, which holds every name the docs cite and says nothing of the
-    code.  Raises RevisionError when that comparison cannot be made.
+    code.  [tests] match more files that are tests, as the setting does.  Raises
+    RevisionError when that comparison cannot be made.
     """
     root = root.resolve()
     base = _base(root, since)
-    gone = _gone_names(root, base)
+    gone = _gone_names(root, base, tests)
     if not gone:
         return []
     by_last: dict[str, list[_Gone]] = {}
@@ -156,7 +176,7 @@ def check_names(
             name = _name_in(span)
             if name is None:
                 continue
-            entry = _match(name, by_last, classes)
+            entry = _match(name, by_last, classes, doc)
             if entry is not None:
                 cited.append((doc, number, name, entry))
     if not cited:
@@ -203,7 +223,7 @@ def _base(root: Path, since: str) -> str:
     return meeting.strip()
 
 
-def _gone_names(root: Path, base: str) -> list[_Gone]:
+def _gone_names(root: Path, base: str, tests: tuple[str, ...]) -> list[_Gone]:
     """The names the code files changed since [base] defined then and no longer define."""
     # Added files held no names at the base, and a commit can add thousands of them.
     listed = _git(
@@ -236,8 +256,28 @@ def _gone_names(root: Path, base: str) -> list[_Gone]:
         lost = sorted((name, held) for name, held in before.items() if name not in now)
         if lost:
             modules = reader.prefixes(path) | reader.called(root, path, before_source)
-            gone += [_Gone(name, held, path, modules, reader) for name, held in lost]
+            apart = _apart(path, reader, tests)
+            gone += [_Gone(name, held, path, modules, reader, apart) for name, held in lost]
     return gone
+
+
+def _apart(path: str, reader: Reader, tests: tuple[str, ...]) -> str | None:
+    """The outermost folder of tests, test data or examples that holds the code file [path], with a
+    slash after it; for a test that only its name tells, the folder it is in; None for the
+    project's own code."""
+    folder, name = posixpath.split(path)
+    # A name that says nothing, so that only the folder can tell.
+    other = "A" + posixpath.splitext(name)[1]
+    inside = ""
+    for part in folder.split("/"):
+        inside += part + "/"
+        if (
+            _EXAMPLES.search(inside)
+            or reader.is_test(inside + other)
+            or _excluded(inside + other, TEST_DATA + tests)
+        ):
+            return inside
+    return inside if reader.is_test(path) or _excluded(path, tests) else None
 
 
 def _blobs(root: Path, objects: list[str]) -> list[bytes | None]:
@@ -280,6 +320,8 @@ _ANYWHERE = (
     ":(top)",
     ":(top,exclude,glob,icase)**/*.md",
     ":(top,exclude,glob,icase)**/*.markdown",
+    # A page of a site: it says a name as a doc does, and is only not checked.
+    ":(top,exclude,glob,icase)**/*.mdx",
 )
 
 
@@ -392,8 +434,10 @@ def parts_of(name: str, reader: Reader) -> tuple[str, ...]:
     return tuple(_JOINS.split(name.removeprefix("::")))
 
 
-def _match(name: str, by_last: dict[str, list[_Gone]], classes: list[_Gone]) -> _Gone | None:
-    """The name that went which [name], as a doc writes it, refers to, if any.
+def _match(
+    name: str, by_last: dict[str, list[_Gone]], classes: list[_Gone], doc: str
+) -> _Gone | None:
+    """The name that went which [name], as [doc] writes it, refers to, if any.
 
     ``name`` refers to a function, class or setting at the top of a module; a
     method needs its class, ``Class.method``.  Anything written before the
@@ -404,6 +448,8 @@ def _match(name: str, by_last: dict[str, list[_Gone]], classes: list[_Gone]) -> 
     for entry in by_last.get(_LAST_WORD.search(name).group(1), ()):
         parts = parts_of(name, entry.reader)
         size = len(entry.qualname)
+        if not entry.meant_in(doc, len(parts) - size):
+            continue
         if named_by(parts[-size:], entry.qualname) and _in_module(parts[:-size], entry):
             return entry
     for entry in classes:
@@ -415,7 +461,9 @@ def _match(name: str, by_last: dict[str, list[_Gone]], classes: list[_Gone]) -> 
             continue
         size = len(entry.qualname)
         for start in range(len(parts) - size):
-            if parts[start : start + size] == entry.qualname and _in_module(parts[:start], entry):
+            if parts[start : start + size] != entry.qualname:
+                continue
+            if _in_module(parts[:start], entry) and entry.meant_in(doc, start):
                 return entry
     return None
 

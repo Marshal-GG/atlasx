@@ -1491,6 +1491,7 @@ UNSEEN = (
     "An import whose path is worked out at run time is not seen, nor is one in a page or a "
     "component file, such as .html, .vue, .svelte or .astro."
 )
+UNIMPORTED = "without an import"
 CAUTIOUS = True
 SIGNS = (".",)
 TWICE = frozenset({"class", "function"})

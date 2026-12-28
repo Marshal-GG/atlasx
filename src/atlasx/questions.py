@@ -272,7 +272,7 @@ class Atlas:
                 if name in edge.names:
                     how = f"imports {owner} from {module or edge.written}"
                     if not edge.line:
-                        how = f"uses {owner} without an import"
+                        how = f"uses {owner} {self.readers[definition.file].UNIMPORTED}"
                 elif in_star(edge, name):
                     how = f"imports * from {module or edge.written}, {owner} with it"
                 elif edge.reached_as and f"{edge.reached_as}.{name}" in uses:
@@ -307,6 +307,25 @@ class Atlas:
                 if user[0] != name or user[3]:
                     found.setdefault(user[0], user)
         return sorted(found.values())
+
+    def may_use(self, definition: Definition) -> list[str]:
+        """The files that use a member called as [definition] is, such as ``.post``, and do not name
+        its class: nothing tells what it is a member of, but nothing else here is called so.  A file
+        that names a class called so, and does not take it from here, means another's."""
+        *_, owner, member = ("", *definition.parts)
+        same = [other for other in self.definitions if other.parts[-1] == member]
+        if len(definition.parts) == 1 or any(other.parts != definition.parts for other in same):
+            return []
+        reader = self.readers[definition.file]
+        known = {definition.file, *(row[0] for row in self.users(definition))}
+        return [
+            name
+            for name, entry in sorted(self.code.items())
+            if name not in known
+            and self.readers[name] is reader
+            and owner not in entry.get("uses", ())
+            and any(used.endswith(f".{member}") for used in entry.get("uses", ()))
+        ]
 
     def _used_by_its_tests(self, definition: Definition) -> bool:
         """Whether the tests in the file of [definition], beside the code, use it."""
@@ -461,7 +480,7 @@ def dependents(atlas: Atlas, text: str, tests_only: bool = False) -> Answer:
             seen.add(edge.importer)
             what = f"imports {atlas.modules[name] or edge.written}"
             if not edge.line:
-                what = f"uses {spoken(edge.names[:3], 'and')} without an import"
+                what = f"uses {spoken(edge.names[:3], 'and')} {atlas.readers[name].UNIMPORTED}"
             if tests_only:
                 what = f"{_plural(atlas.test_count(edge.importer), 'test')}; {what}"
             rows.append(_row(edge.importer, edge.line or None, about + what))
@@ -499,9 +518,32 @@ def dependents(atlas: Atlas, text: str, tests_only: bool = False) -> Answer:
             for reader in READERS
             if any(atlas.readers[name] is reader for name in named)
         )
+    if len(definitions) == 1 and not files:
+        limits += _others_note(atlas, definitions[0], tests_only)
     if several:
         summary += f" (it names {_plural(len(files) + len(definitions), 'thing')}: see find)"
     return Answer(question, text, summary, rows, _join_notes(limits, _unreadable_note(atlas)))
+
+
+_NAMED = 5
+"""How many of the files that may use a member are named."""
+
+
+def _others_note(atlas: Atlas, definition: Definition, tests_only: bool) -> str:
+    """Which files may use [definition], a member of a class that they do not name."""
+    found = [name for name in atlas.may_use(definition) if atlas.is_test(name) or not tests_only]
+    if not found:
+        return ""
+    member, of = definition.parts[-1], definition.parts[-2]
+    more = f"{len(found)} more {'test ' if tests_only else ''}file{'' if len(found) == 1 else 's'}"
+    listed = found[:_NAMED]
+    if len(found) > _NAMED:
+        listed.append(f"{len(found) - _NAMED} more")
+    verb = "uses" if len(found) == 1 else "use"
+    return (
+        f"\n{more} {verb} a .{member} without naming {of}, and may mean this one: "
+        f"{spoken(listed, 'and')}."
+    )
 
 
 def tests(atlas: Atlas, text: str) -> Answer:

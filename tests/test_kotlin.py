@@ -357,6 +357,9 @@ class LedgerTest {
         ("src/main/kotlin/Shop.kt", False),
         ("src/main/kotlin/Latest.kt", False),
         ("testing/src/Shop.kt", False),
+        ("src/main/kotlin/ShopTest.kt", False),
+        ("src/commonMain/kotlin/test/Shop.kt", False),
+        ("src/commonTest/shop/src/main/kotlin/Shop.kt", True),
     ],
 )
 def test_a_test_is_told_by_its_name_or_its_folder(path, test):

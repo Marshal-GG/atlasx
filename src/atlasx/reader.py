@@ -59,6 +59,8 @@ class Reader(Protocol):
     """What stands between the parts of a module's name: ``.`` in ``pkg.core``."""
     UNSEEN: str
     """What the reader cannot see of who imports what, said beside an answer."""
+    UNIMPORTED: str
+    """How a file is said to take a name when no import in it names that name's file."""
     SIGNS: tuple[str, ...]
     """What a doc may write between a name and what belongs to it, the language's own sign first:
     ``::`` in ``Ledger::post``."""

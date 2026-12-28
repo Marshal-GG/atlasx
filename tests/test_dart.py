@@ -376,7 +376,10 @@ def test_a_package_is_known_by_one_line_of_its_pubspec():
     ("path", "test"),
     [
         ("test/shop_test.dart", True),
-        ("lib/shop_test.dart", True),
+        ("shop_test.dart", True),
+        ("lib/shop_test.dart", False),
+        ("shop_test/lib/src/test/shop.dart", False),
+        ("test/shop/lib/shop.dart", True),
         ("test/helpers.dart", True),
         ("app/integration_test/app.dart", True),
         ("lib/shop.dart", False),

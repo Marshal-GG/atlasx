@@ -157,6 +157,9 @@ processes.
   comment, as `@typedef {import('./cart').Cart} Cart` does.
 - In JavaScript and TypeScript, an import of a package of a workspace that only
   `pnpm-workspace.yaml` lists, unless a `package.json` says `workspace:`.
+- Whether `ledger.post()` calls the `post` of `Ledger`, in a file that does not name `Ledger`. When
+  nothing else in your code is called `post`, `dependents Ledger.post` and `tests Ledger.post` name
+  such files below the answer, as files that may mean it.
 - What depends on something through other code: ask again about each dependent.
 - A test that reaches code through a fixture or a helper, rather than by importing it.
 - A name in a doc's plain prose, or in a fenced code block.
@@ -168,7 +171,7 @@ In [the settings file](01_settings_and_output.md#settings-in-a-file), all option
 
 ```toml
 records = ["notes/*"]          # more docs that are records of the past
-tests = ["checks/*"]           # more files that are tests
+tests = ["checks/*"]           # more files that are tests, for `check --since` too
 python-roots = ["lib"]         # folders imports start from, when __init__.py files do not say
 index = ".atlasx/index.json"   # where the index is written
 ```

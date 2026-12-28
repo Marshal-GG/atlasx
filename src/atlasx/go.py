@@ -575,6 +575,7 @@ UNSEEN = (
     "In Go, a file that uses a method or a field without naming the type is not seen, nor is a "
     "type that serves as an interface it does not name."
 )
+UNIMPORTED = "without an import"
 CAUTIOUS = True
 SIGNS = (".", "#", "::")
 TWICE = frozenset({"function", "interface", "struct", "type"})

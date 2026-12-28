@@ -28,8 +28,9 @@ come out even, or that holds a declaration the scanner does not know, is not rea
 of the atlas names such files. A file that a program wrote is left out.
 
 - **A name is reported only when its word is nowhere in the repository any more**, except in
-  Markdown files and in the comments of its own language. For what belongs to a class, such as
-  `Ledger.post`, the name went when either word did: another class may well have a `post`.
+  Markdown files, in `.mdx` pages and in the comments of its own language. For what belongs to a
+  class, such as `Ledger.post`, the name went when either word did: another class may well have a
+  `post`.
 - **A name may be made by something a scanner cannot see.** When a mark or a macro from which code
   is made is new since the base, a name that holds the name of what it is given is not reported; nor
   is any name when a file newly gives on all of a package.
@@ -60,7 +61,8 @@ of the atlas names such files. A file that a program wrote is left out.
   library imports.
 - **An extension** is used where a file imports it and reads something it adds.
 - **Tests**: files whose name ends with `_test.dart`, and those in a `test` or `integration_test`
-  folder. The count is of calls of `test` and `testWidgets`; a `group` holds tests and is not one.
+  folder. What is in `lib` is no test, whatever its name, as others use it. The count is of calls of
+  `test` and `testWidgets`; a `group` holds tests and is not one.
 - **Left out**: files named `*.g.dart`, `*.freezed.dart` and the like, and those whose first
   comment says that a program wrote them.
 
@@ -110,7 +112,8 @@ of the atlas names such files. A file that a program wrote is left out.
   it counts only when no class here has a member of that name, and the name is not a common one such
   as `map` or `close`.
 - **Tests**: files under a `test` or `tests` folder, or one such as `commonTest`, and those named
-  `*Test.kt`, `*Tests.kt` or `*Spec.kt`. The count is of functions marked `@Test`,
+  `*Test.kt`, `*Tests.kt` or `*Spec.kt`. What is in the folder `main` of `src`, or in one such as
+  `commonMain` there, is no test, whatever its name. The count is of functions marked `@Test`,
   `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` and the like.
 - **Left out**: files whose first comment says that a program wrote them.
 
@@ -180,9 +183,10 @@ of the atlas names such files. A file that a program wrote is left out.
 - **Kotlin and Java in one project** are read, each by itself: a Kotlin file that uses a Java class
   is not seen among its dependents, nor the other way round.
 - **Tests**: files under a `test`, `tests` or `javatests` folder, or one such as `integrationTest`,
-  and those named `Test*.java`, `*Test.java`, `*Tests.java`, `*TestCase.java` or `*IT.java`. The
-  count is of methods marked `@Test`, `@ParameterizedTest` and the like, and of public methods of a
-  test that start with `test` and take nothing.
+  and those named `Test*.java`, `*Test.java`, `*Tests.java`, `*TestCase.java` or `*IT.java`. What is
+  in the folder `main` of `src` is no test, whatever its name. The count is of methods marked
+  `@Test`, `@ParameterizedTest` and the like, and of public methods of a test that start with `test`
+  and take nothing.
 - **Left out**: files whose first comment says that a program wrote them.
 
 ## C and C++
@@ -206,9 +210,10 @@ of the atlas names such files. A file that a program wrote is left out.
   or writes it before the name.
 - **Overloads** that stand in several files, such as a `print` in each of three headers, are not
   told apart: who uses one of them is not said.
-- **What a macro makes** is not seen: neither `ledger_init` of `DEFINE_CALLS(ledger)`, nor a
-  constant that a macro lists in an `enum`. When a new line starts with a macro, `--since` leaves
-  alone the names that hold what it is given.
+- **What a macro makes** is not seen, such as `ledger_init` of `DEFINE_CALLS(ledger)`. The exception
+  is a constant in an `enum`, such as `PAID` in `ROW(PAID, 2)`, when the same file defines a macro
+  that writes it as it is: `#define ROW(name, at) name = at`. When a new line starts with a macro,
+  `--since` leaves alone the names that hold what it is given.
 - **Tests**: files under a `test`, `tests`, `unittest` or `t` folder, and those named `test_*`,
   `test-*`, `*_test`, `*-test`, `*_unittest` or `*Test`. The count is of `TEST(...)`, `TEST_F`,
   `TEST_CASE` and the like, and of functions named `test_*` or `*_test`.
