@@ -12,6 +12,13 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   `atlasx check --pages`, or `pages = true` in the settings, reports. `atlasx stale` lists the pages
   whose code has changed since they last did.
 - The GitHub Action's `pages` input, and a `commit-msg` hook for pre-commit, `id: atlasx-commit`.
+- `--new-only`, or `new-only = true` in the settings: with `--since` and `--staged`, only what the
+  change brought is reported, and a line counts what was wrong before it. A repository with old
+  faults can be checked from today on, and a commit in a large one takes a few seconds, as only the
+  docs that changed are read when no file is gone. The GitHub Action has an input of that name.
+- `atlasx hook` has git run the check on each commit. `atlasx hook --check <folder>...` says which
+  repositories do, and why not: no hook, one that does not run atlasx or cannot find it, or no page
+  that says what it describes.
 - A folder that only a build makes, such as `web/dist`, is no longer reported when `.gitignore`
   names it as a folder, `dist/`, and the doc writes it without the slash.
 - In the docs that the `records` setting names, only links are checked: a record of the past names

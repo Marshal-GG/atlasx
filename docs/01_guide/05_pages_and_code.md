@@ -1,6 +1,6 @@
 # Pages and code
 
-<!-- atlasx: describes src/atlasx/pages.py -->
+<!-- atlasx: describes src/atlasx/pages.py src/atlasx/before.py src/atlasx/hook.py -->
 
 A doc can go out of date without naming a single missing file: the code changes, and nobody opens
 the page that describes it. atlasx holds the two together. Each page says which code it describes,
@@ -77,18 +77,51 @@ reviews the change.
 
 ### Before each commit
 
-`atlasx check --staged` compares what is staged with the last commit. Run it from git's `commit-msg`
-hook, which hands it the message:
+`atlasx check --staged` compares what is staged with the last commit. At the top of a repository,
+this has git run it on each commit:
 
-```sh
-#!/bin/sh
-exec atlasx check --staged --message "$1"
+```text
+$ atlasx hook
+.: added .git/hooks/commit-msg; on
 ```
 
-Save that as `commit-msg` in the folder `.git/hooks`, and make it executable. Or, with
-[pre-commit](https://pre-commit.com), use the hook `atlasx-commit`, and install it with
+It writes git's `commit-msg` hook, which is handed the message, in the folder git takes its hooks
+from. A hook that is there already is left as it is: add the line yourself.
+
+```sh
+atlasx check --staged --new-only --message "$1" || exit 1
+```
+
+With [pre-commit](https://pre-commit.com), use its hook `atlasx-commit` instead, and install it with
 `pre-commit install --hook-type commit-msg`. A merge is not compared, as the commits it brings in
 were compared on their own.
+
+A check that nobody switched on finds nothing, and nothing says so. `--check` changes nothing and
+says it for as many repositories as you name:
+
+```text
+$ atlasx hook --check ~/code/*
+/home/ada/code/shop: on
+/home/ada/code/till: off: no commit-msg hook
+/home/ada/code/site: off: its hook cannot find atlasx, which is not in the PATH
+1 of 3 repositories check their commits
+```
+
+It exits with 1 when the commits of one are not checked. A hook in a repository where no page says
+[what it describes](#say-what-a-page-describes) counts as one of those: it has nothing to compare.
+
+### In a repository with old faults
+
+The first `atlasx check` in an old repository can list hundreds of references. With `--new-only`,
+`--staged` and `--since` report only what the change brought:
+
+- a reference to a missing file that the change wrote, also when the doc had the same one before;
+- a reference that the change broke, by removing or renaming the file, in any doc;
+- with `pages = true`, code that is new and has no page, or whose page the change took away.
+
+What was there before is left out, and a line counts it. A plain `atlasx check` still lists
+everything, to be cleaned up when there is time. When no file is gone, only the docs that changed are
+read, so it is fast in a large repository too: 4 seconds instead of 15 in one with 705 docs.
 
 ### When a page needs no change
 
@@ -138,6 +171,7 @@ In `atlasx.toml`, or in `[tool.atlasx]` of `pyproject.toml`; see
 ```toml
 pages = true                     # every code file needs a page
 pages-exclude = ["scripts/*"]    # code that needs none
+new-only = true                  # with --staged and --since, only what the change brought
 code = ["*.css", "action.yml"]   # more files to count as code
 tests = ["checks/*"]             # more files that are tests
 ```

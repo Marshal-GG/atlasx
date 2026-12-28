@@ -12,11 +12,12 @@ from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
-from atlasx import atlas, colour, mcp, pages, questions
+from atlasx import atlas, colour, hook, mcp, pages, questions
 from atlasx._version import __version__
+from atlasx.before import Before
 from atlasx.check import DEFAULT_EXCLUDES, IGNORE_MARKER, TEST_DATA, Finding, Others, check
 from atlasx.languages import EVERY, READERS, language_of, spoken
-from atlasx.names import NameFinding, RevisionError, _git, check_names
+from atlasx.names import NameFinding, RevisionError, _base, _git, check_names
 from atlasx.pages import Change, PageFinding, Pages
 
 
@@ -194,7 +195,7 @@ _LISTS = (
     "python-roots",
     "path-roots",
 )
-_SWITCHES = ("links-only", "pages")
+_SWITCHES = ("links-only", "new-only", "pages")
 _TABLES = ("other-repositories",)
 
 
@@ -340,6 +341,14 @@ def main(argv: list[str] | None = None) -> int:
         help="also report the code that no page says it describes",
     )
     checking.add_argument(
+        "--new-only",
+        action="store_true",
+        help=(
+            "with --since or --staged, leave out what was wrong before the change, so that a "
+            "repository with old faults can be checked from today on"
+        ),
+    )
+    checking.add_argument(
         "--names-exclude",
         action="append",
         default=[],
@@ -409,6 +418,22 @@ def main(argv: list[str] | None = None) -> int:
             "--root", default=".", help="the repository to read (default: the current folder)"
         )
         command.add_argument("--json", action="store_true", help="print the answer as JSON")
+    hooking = commands.add_parser(
+        "hook",
+        help="run the check before each commit, and see which repositories do",
+        description=(
+            "Add a commit-msg hook to a repository, so that git runs atlasx check on each commit "
+            "and refuses one that changes code without its page, or breaks a reference. With "
+            "--check, change nothing and say for each repository whether its commits are checked; "
+            "it exits with 1 when those of one are not."
+        ),
+    )
+    hooking.add_argument(
+        "folders", nargs="*", default=["."], help="the repositories (default: the current folder)"
+    )
+    hooking.add_argument(
+        "--check", action="store_true", help="only say whether each repository has the hook"
+    )
     serving = commands.add_parser(
         "mcp",
         help="answer the same questions over MCP, on standard input and output",
@@ -437,6 +462,8 @@ def main(argv: list[str] | None = None) -> int:
         return _pages(args)
     if args.command == "stale":
         return _stale(args)
+    if args.command == "hook":
+        return _hook(args)
     return _check(args)
 
 
@@ -446,6 +473,10 @@ def _check(args: argparse.Namespace) -> int:
         return 2
     if args.message is not None and not args.staged:
         print("atlasx: --message goes with --staged", file=sys.stderr)
+        return 2
+    compared = args.staged or args.since is not None
+    if args.new_only and not compared:
+        print("atlasx: --new-only goes with --since or --staged", file=sys.stderr)
         return 2
 
     root = Path(args.root)
@@ -468,6 +499,8 @@ def _check(args: argparse.Namespace) -> int:
     known = Pages(root, _page_settings(settings, tuple(args.exclude)))
     names: list[NameFinding] | None = None
     change: Change | None = None
+    before: Before | None = None
+    new_only = compared and (args.new_only or settings.get("new-only", False))
     try:
         if args.staged:
             change = known.compare(message=message)
@@ -475,18 +508,27 @@ def _check(args: argparse.Namespace) -> int:
             if _git(root, "rev-parse", "--verify", "--quiet", "HEAD") is not None:
                 left_out = names_excludes + records
                 names = check_names(root, "HEAD", excludes, left_out, index, tests)
+                before = Before(root, "HEAD", staged=True) if new_only else None
         elif args.since is not None:
             left_out = names_excludes + records
             names = check_names(root, args.since, excludes, left_out, index, tests)
             change = known.compare(since=args.since)
+            before = Before(root, _base(root, args.since), staged=False) if new_only else None
     except RevisionError as error:
         print(f"atlasx: {error}", file=sys.stderr)
         return 2
     beside = settings.get("other-repositories")
     others = Others(root, beside) if beside else None
-    findings, total = check(root, excludes, links_only, records, path_roots, others)
-    findings += known.missing()
+    docs = before.touched(known.docs) if before else known.docs
+    findings, total = check(
+        root, excludes, links_only, records, path_roots, others, known.tree, docs
+    )
+    findings += [each for each in known.missing() if not before or each.doc in set(docs)]
     undescribed = known.undescribed() if args.pages or settings.get("pages", False) else None
+    older = 0
+    if before:
+        findings, older = before.new(findings, links_only, records, path_roots, others)
+        undescribed = None if undescribed is None else before.new_code(undescribed)
     every: list[Finding | NameFinding | PageFinding] = [
         *findings,
         *(names or ()),
@@ -496,6 +538,9 @@ def _check(args: argparse.Namespace) -> int:
     # One list in the order of the files, each path before a name on the same line.
     every.sort(key=lambda finding: (finding.doc, finding.line))
     about_pages = _pages_summary(known, change, None if undescribed is None else len(undescribed))
+    if older:
+        was = "1 more was" if older == 1 else f"{older} more were"
+        about_pages.insert(0, f"{was} there before this change: atlasx check lists them")
     left = others.not_looked_for if others else {}
     unseen = [_not_looked_for(name, count) for name, count in left.items()]
     excuses = [_excused(excuse) for excuse in change.excuses] if change else []
@@ -605,6 +650,22 @@ def _stale(args: argparse.Namespace) -> int:
     else:
         print(f"None of {of} has fallen behind it")
     return 0
+
+
+def _hook(args: argparse.Namespace) -> int:
+    """Add the hook to each repository, or say which of them have it."""
+    states = []
+    for folder in args.folders:
+        root = Path(folder)
+        state = hook.state(root)
+        if not args.check and state.missing:
+            state = hook.add(root)
+        states.append(state)
+        print(f"{folder}: {state.said}")
+    on = sum(state.on for state in states)
+    if len(states) > 1:
+        print(f"{on} of {len(states)} repositories check their commits")
+    return 0 if on == len(states) else 1
 
 
 def _describes(count: int) -> str:

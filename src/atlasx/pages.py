@@ -190,18 +190,7 @@ class Pages:
             text = (self.root / doc).read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             return
-        if "atlasx:" not in text:
-            return
-        for written, line in marked(text):
-            path = _from_root(doc, written)
-            if path is None:
-                each = Described(doc, line, written, "file")
-            elif "*" in path or "?" in path:
-                each = Described(doc, line, path, "pattern")
-            elif path == "." or path in self.folders:
-                each = Described(doc, line, path, "folder")
-            else:
-                each = Described(doc, line, path, "file")
+        for each in described_in(doc, text, self.folders):
             self.described.append(each)
             if each.kind == "pattern":
                 self._patterns.append(each)
@@ -510,6 +499,24 @@ def pages(known: Pages, text: str) -> Answer:
 
 
 # Reading a page
+
+
+def described_in(doc: str, text: str, folders: set[str]) -> list[Described]:
+    """What the page [doc], which holds [text], says it describes, where [folders] are there."""
+    if "atlasx:" not in text:
+        return []
+    found = []
+    for written, line in marked(text):
+        path = _from_root(doc, written)
+        if path is None:
+            found.append(Described(doc, line, written, "file"))
+        elif "*" in path or "?" in path:
+            found.append(Described(doc, line, path, "pattern"))
+        elif path == "." or path in folders:
+            found.append(Described(doc, line, path, "folder"))
+        else:
+            found.append(Described(doc, line, path, "file"))
+    return found
 
 
 def marked(text: str) -> list[tuple[str, int]]:

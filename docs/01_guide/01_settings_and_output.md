@@ -13,6 +13,7 @@
 | `--staged` | The same for the commit being made: what is staged, compared with the last commit. Not with `--since`. |
 | `--message FILE` | With `--staged`, the file that holds the commit's message, which can say [why no page needs a change](05_pages_and_code.md#when-a-page-needs-no-change). |
 | `--pages` | Also report code that no page describes. |
+| `--new-only` | With `--since` or `--staged`, leave out [what was wrong before the change](05_pages_and_code.md#in-a-repository-with-old-faults). |
 | `--names-exclude GLOB` | With `--since` or `--staged`, check no names in the Markdown files that match; their paths are still checked. Give it more than once for more. |
 | `--json` | Print the findings as JSON. |
 | `--format FORMAT` | `text`, the default, or `github`: see [the formats](#the-formats). Not with `--json`. |
@@ -52,6 +53,9 @@ in a `drafts` folder wherever it is. Letter case counts.
 
 `path-roots` and `other-repositories` say where else a path may be: see
 [below](#paths-that-are-somewhere-else).
+
+`new-only = true` is `--new-only` for each `--since` and `--staged`; a plain `atlasx check` still
+lists everything.
 
 `pages`, `pages-exclude`, `code` and `tests` say which code needs a page: see
 [pages and code](05_pages_and_code.md#settings). `records`, `tests`, `python-roots` and `index` are the
@@ -101,6 +105,13 @@ names both:
 README.md:5: src/refunds.py does not exist
 docs/guide.md:12: refund is no longer defined (it was in shop/app.py)
 1 reference to a missing file and 1 reference to a removed name in 2 of 3 Markdown files
+```
+
+With `--new-only`, a line counts what was there before and is not listed:
+
+```text
+No references to missing files or removed names in 2 Markdown files
+3 more were there before this change: atlasx check lists them
 ```
 
 After more than 20 findings in more than one file, the files that hold the most come last, with a

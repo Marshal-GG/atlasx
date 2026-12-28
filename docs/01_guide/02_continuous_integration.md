@@ -26,6 +26,7 @@ Each reference to a missing file shows as an annotation on its line of the pull 
 | `version` | the action's own | The atlasx version to install from PyPI |
 | `names` | `false` | `true` to also report the functions, classes and settings that the change removed while a doc still names them |
 | `pages` | `false` | `true` to also report code that changed without the page that describes it, code that no page describes, and what `names` reports |
+| `new-only` | `false` | With `names` or `pages`, `true` to leave out what was wrong before the change |
 
 The settings in the repository's `atlasx.toml` or `pyproject.toml` apply as well.
 
@@ -65,6 +66,12 @@ docs need no change shows as a notice.
           names: true
           pages: true
 ```
+
+### A repository with old faults
+
+With `new-only: true` beside `names` or `pages`, the action reports only
+[what the change brought](05_pages_and_code.md#in-a-repository-with-old-faults), so a pull request is
+not red for what others left behind. Where there is no change to compare with, everything is reported.
 
 Pinned to a release, such as `v2026.12.5`, the action installs that release from PyPI. Pinned to a
 branch or a commit, it runs the code that came with it. It installs atlasx with pipx, which

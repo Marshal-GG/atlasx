@@ -104,6 +104,7 @@ Then atlasx reports code that changed without its page:
 ```sh
 atlasx check --since main   # on this branch
 atlasx check --staged       # in the commit you are making
+atlasx hook                 # do that on each commit
 atlasx pages                # which code has a page, and which has none
 atlasx stale                # the pages whose code changed after they did
 ```
@@ -111,6 +112,9 @@ atlasx stale                # the pages whose code changed after they did
 ```text
 docs/refunds.md:3: src/refunds.py changed, and this page did not
 ```
+
+In an old repository, `--new-only` leaves out what was wrong before the change, and
+`atlasx hook --check ~/code/*` says which of your repositories check their commits.
 
 When there is nothing to say, the commit says why in its message:
 `Docs: none, only the formatting changed`. See
@@ -124,8 +128,9 @@ When there is nothing to say, the commit says why in its message:
 
 Each reference to a missing file shows as an annotation on its line of the pull request. The
 inputs are `root`, `exclude` (globs separated by spaces), `links-only`, `version`, `names`
-(`true` to report the names a change removed while a doc still names them) and `pages` (`true` to
-report code that changed without its page, or has none), and the repository's settings apply too. In
+(`true` to report the names a change removed while a doc still names them), `pages` (`true` to report
+code that changed without its page, or has none) and `new-only` (`true` to leave out what was wrong
+before the change), and the repository's settings apply too. In
 any other CI, run `pipx install atlasx`, then `atlasx check`; `--format github` prints the same
 annotations for GitHub Actions.
 
@@ -179,6 +184,7 @@ atlasx duplicates                 # what is defined twice?
 | `--links-only` | Check links only, not paths written as code. |
 | `--since REV` | Also report the functions, classes and settings that the code defined at `REV` and no longer defines, where a doc still names them in code, such as `` `refund()` ``, and code that changed since `REV` without the page that describes it. |
 | `--staged` | The same as `--since`, for what is staged. `--message FILE` gives it the commit's message. |
+| `--new-only` | With `--since` or `--staged`, leave out what was wrong before the change. |
 | `--pages` | Also report code that no page describes. |
 | `--names-exclude GLOB` | With `--since` or `--staged`, check no names in matching Markdown files; their paths are still checked. Changelogs, release notes, and migration and upgrade guides are always left out of the names check. |
 | `--json` | Print the findings as JSON instead. |

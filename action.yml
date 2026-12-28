@@ -24,6 +24,10 @@ inputs:
     description: "true to also report code that changed without the page that describes it, code that no page describes, and what names reports; needs the history, so check out with fetch-depth: 0"
     default: "false"
 
+  new-only:
+    description: "true to leave out what was wrong before the change, with names or pages"
+    default: "false"
+
 runs:
   using: composite
   steps:
@@ -35,6 +39,7 @@ runs:
         VERSION: ${{ inputs.version }}
         NAMES: ${{ inputs.names }}
         PAGES: ${{ inputs.pages }}
+        NEW_ONLY: ${{ inputs.new-only }}
         ACTION_REF: ${{ github.action_ref }}
         EVENT: ${{ github.event_name }}
         PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
@@ -86,6 +91,10 @@ runs:
           false | "") ;;
           *) echo "atlasx: pages must be true or false, not '$PAGES'" >&2; exit 2 ;;
         esac
+        case "$NEW_ONLY" in
+          true | false | "") ;;
+          *) echo "atlasx: new-only must be true or false, not '$NEW_ONLY'" >&2; exit 2 ;;
+        esac
         # Names and pages are compared with the code before the change: a pull request's base, or the
         # commit a push started from.  Anything else has no change to compare with.
         if [ -n "$compare" ]; then
@@ -111,6 +120,13 @@ runs:
             exit 2
           else
             args+=(--since "$since")
+            if [ "$NEW_ONLY" = true ]; then
+              if ! pipx run --spec "$spec" atlasx check --help | grep -q -- "--new-only"; then
+                echo "atlasx: the atlasx this action runs cannot tell what is new; leave out version, or give a later one" >&2
+                exit 2
+              fi
+              args+=(--new-only)
+            fi
           fi
         fi
         pipx run --spec "$spec" atlasx "${args[@]}"

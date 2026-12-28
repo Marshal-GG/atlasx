@@ -1,0 +1,83 @@
+about: the hook that checks each commit: each mutation breaks one rule, and the named test must fail.
+
+=== a hook of their own is left as it is
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_one_of_their_own_is_left_as_it_is
+expect: FAILED tests/test_hook.py::test_one_of_their_own_is_left_as_it_is
+--- old
+        if not args.check and state.missing:
+--- new
+        if not args.check:
+--- end
+
+=== --check changes nothing
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_a_repository_without_the_hook_is_named
+expect: FAILED tests/test_hook.py::test_a_repository_without_the_hook_is_named
+--- old
+        if not args.check and state.missing:
+--- new
+        if state.missing:
+--- end
+
+=== a repository without it makes the command fail
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_a_repository_without_the_hook_is_named
+expect: FAILED tests/test_hook.py::test_a_repository_without_the_hook_is_named
+--- old
+    return 0 if on == len(states) else 1
+--- new
+    return 0
+--- end
+
+=== a comment runs nothing
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_one_of_their_own_is_left_as_it_is
+expect: FAILED tests/test_hook.py::test_one_of_their_own_is_left_as_it_is
+--- old
+    lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+--- new
+    lines = text.splitlines()
+--- end
+
+=== a hook that cannot find atlasx is off
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_a_hook_that_cannot_find_atlasx_is_off
+expect: FAILED tests/test_hook.py::test_a_hook_that_cannot_find_atlasx_is_off
+--- old
+and shutil.which("atlasx") is None:
+--- new
+and False:
+--- end
+
+=== a hook with nothing to compare says so
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_a_hook_with_nothing_to_compare_says_so
+expect: FAILED tests/test_hook.py::test_a_hook_with_nothing_to_compare_says_so
+--- old
+    if not _asks_for_pages(root):
+--- new
+    if False:
+--- end
+
+=== the folder is the one git takes its hooks from
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_it_goes_where_git_takes_its_hooks_from
+expect: FAILED tests/test_hook.py::test_it_goes_where_git_takes_its_hooks_from
+--- old
+    said = _git(root, "rev-parse", "--git-path", "hooks") if root.is_dir() else None
+--- new
+    said = ".git/hooks" if root.is_dir() else None
+--- end
+
+=== pre-commit has to be installed too
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py::test_pre_commit_has_to_be_installed_too
+expect: FAILED tests/test_hook.py::test_pre_commit_has_to_be_installed_too
+--- old
+        if managed:
+
+--- new
+        if False:
+
+--- end

@@ -227,6 +227,22 @@ them costs a little: a guide whose advice a later change makes wrong, such as "i
 `pkg.v1`" after `pkg/v1` is deleted, is not reported, and nor is a live doc that only shares such a
 name, such as a guide to a framework's own `migrations`. Its paths are still checked either way.
 
+## What was wrong before a change
+
+With `--new-only`, `--since` and `--staged` tell what a change brought from what was there. The commit
+the change starts from holds every doc and the list of every file as they were, so each reference
+that is reported now is looked for there too:
+
+- the doc held the same reference, as many times, and what it points at was missing then as well:
+  it was there before, and is only counted;
+- anything else is new: the line is new, or the file it names went with this change.
+
+A doc that was moved is compared with what it was under its old name. A folder that is new at the top
+of the repository can make a path of an old line that named none before; that line is not new.
+
+Docs that did not change are read only when the change removes or renames a file, as only then can
+one of them have broken.
+
 ## Pages and the code they describe
 
 A page can say which code it describes, and `atlasx check` then reports code that changed without it.

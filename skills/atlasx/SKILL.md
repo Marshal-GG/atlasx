@@ -47,12 +47,17 @@ A page can say which code it describes, in a comment such as
 2. Change the page in the same commit, so that it says what the code does now.
 3. When no page describes the file, find the page that should, or write one, and name the file in
    its comment. `atlasx pages` lists all code without a page.
-4. Before you commit, stage everything and run `atlasx check --staged`. On a branch,
+4. Before you commit, stage everything and run `atlasx check --staged`. In a repository with old
+   faults, add `--new-only`: it reports only what your change brought. On a branch,
    `atlasx check --since main` looks at all of it.
 
 When the change leaves nothing to say, such as formatting, put the reason in the commit's message,
 on a line of its own: `Docs: none, only the formatting changed`. It needs three words or more, and
 it is shown to whoever reviews the change. Never use it to put the docs off: write them now.
+
+The check helps only where it runs. In a repository you start, or work in for the first time, run
+`atlasx hook --check`; when it says `off`, tell whoever you work for, and add it with `atlasx hook`
+if they want it.
 
 `atlasx stale` lists pages whose code changed after they last did. When you are asked to bring docs
 up to date, start there.

@@ -1,0 +1,101 @@
+about: what was wrong before a change: each mutation breaks one rule, and the named test must fail.
+
+=== what was there before is left out
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_what_was_wrong_before_is_left_out_and_counted
+expect: FAILED tests/test_new_only.py::test_what_was_wrong_before_is_left_out_and_counted
+--- old
+                if was[key] > 0:
+--- new
+                if False:
+--- end
+
+=== the same reference a second time is new
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_the_same_dead_reference_a_second_time_is_new
+expect: FAILED tests/test_new_only.py::test_the_same_dead_reference_a_second_time_is_new
+--- old
+                    was[key] -= 1
+--- new
+                    pass
+--- end
+
+=== every doc is read when a file is gone
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_a_file_that_the_change_removes_is_missed_in_docs_it_did_not_touch
+expect: FAILED tests/test_new_only.py::test_a_file_that_the_change_removes_is_missed_in_docs_it_did_not_touch
+--- old
+        if "D" in self.changed.values():
+--- new
+        if False:
+--- end
+
+=== only the docs that changed are read when none is
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_only_the_docs_that_changed_are_read_when_no_file_is_gone
+expect: FAILED tests/test_new_only.py::test_only_the_docs_that_changed_are_read_when_no_file_is_gone
+--- old
+        return [doc for doc in docs if doc in self.changed or doc not in self._tree.files]
+--- new
+        return docs
+--- end
+
+=== a doc that git does not know yet counts as changed
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_since_counts_a_doc_that_git_does_not_know_yet
+expect: FAILED tests/test_new_only.py::test_since_counts_a_doc_that_git_does_not_know_yet
+--- old
+if doc in self.changed or doc not in self._tree.files]
+--- new
+if doc in self.changed]
+--- end
+
+=== a doc that moved is compared with what it was
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_a_doc_that_moved_keeps_its_old_faults
+expect: FAILED tests/test_new_only.py::test_a_doc_that_moved_keeps_its_old_faults
+--- old
+        names = [self._renamed.get(doc, doc) for doc in by_doc]
+--- new
+        names = list(by_doc)
+--- end
+
+=== a described path that was missing before is left out
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_a_described_path_that_was_missing_before_is_left_out
+expect: FAILED tests/test_new_only.py::test_a_described_path_that_was_missing_before_is_left_out
+--- old
+            was.update(("describes", path, "") for path in self._not_there(name, text))
+--- new
+            was.update(())
+--- end
+
+=== code whose page is taken away is reported
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_code_whose_page_is_taken_away_is_reported
+expect: FAILED tests/test_new_only.py::test_code_whose_page_is_taken_away_is_reported
+--- old
+            or any(each.holds(finding.target) for each in lost)
+--- new
+            or False
+--- end
+
+=== code without a page counts from now on
+file: src/atlasx/before.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_code_without_a_page_counts_from_now_on
+expect: FAILED tests/test_new_only.py::test_code_without_a_page_counts_from_now_on
+--- old
+            if finding.target not in self._tree.files
+--- new
+            if True
+--- end
+
+=== the option needs a change to compare
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_new_only.py::test_the_option_needs_a_change_to_compare
+expect: FAILED tests/test_new_only.py::test_the_option_needs_a_change_to_compare
+--- old
+    if args.new_only and not compared:
+--- new
+    if False:
+--- end
