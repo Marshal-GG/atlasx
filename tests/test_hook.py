@@ -244,7 +244,7 @@ def test_a_clone_whose_other_hooks_are_not_switched_on_is_told_so_first(root, ca
     assert "\n  git config core.hooksPath tools/git-hooks\n" in said
     assert not (root / ".git/hooks/commit-msg").exists()
     # Which of two is in use, only the people who work there know
-    commit(root, {".githooks/pre-commit": "#!/bin/sh\nexit 0\n"})
+    commit(root, {".githooks/commit-msg": "#!/bin/sh\nexec npx commitlint --edit\n"})
     said = hook.state(root)
     assert "keeps hooks in .githooks and in tools/git-hooks" in said.said
     assert said.todo.splitlines() == [

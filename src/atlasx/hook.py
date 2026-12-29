@@ -47,6 +47,7 @@ _RUNS = re.compile(r"^(?!\s*#).*\batlasx\b.*\bcheck\b.*--staged\b", re.MULTILINE
 _BY_ITSELF = re.compile(r"[/\\]atlasx\b|-m atlasx\b|\b(?:pipx|uvx|uv) (?:tool )?(?:run )?")
 """A hook that names the program's place, or has another program fetch it."""
 _HOOKS = (
+    "commit-msg",
     "pre-commit",
     "pre-push",
     "prepare-commit-msg",
