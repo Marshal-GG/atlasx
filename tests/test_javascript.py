@@ -328,9 +328,9 @@ def test_a_file_nested_too_deep_is_kept_with_the_reason():
     [
         "//\n" * 10_000 + "let a = 1;\n",
         "let a = " + "b\n< " * 8_000 + "c;\n",
-        "a" + "\n.b" * 60_000 + ";\n",
+        "a" + "\n.b" * 100_000 + ";\n",
         "let a = " + ("<a>{[" + "<b>\nx{c(1)}</b>,\n" * 60) * 150,
-        "/* " * 30_000,
+        "/* " * 50_000,
         "a\n/[" * 10 + "/[" * 30_000,
     ],
     ids=[
@@ -346,7 +346,7 @@ def test_a_strange_file_is_read_or_refused_at_once(text):
     # The processor's time, enough of it for a slow machine: without its guard each takes far more.
     start = time.process_time()
     entry(text, "app.jsx")
-    assert time.process_time() - start < 8
+    assert time.process_time() - start < 5
 
 
 def test_elements_that_never_close_are_each_tried_once():

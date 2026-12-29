@@ -14,7 +14,7 @@ import pytest
 from test_pages import PAGE, a_while_ago, commit, git, needs_git, write
 
 from atlasx import hook
-from atlasx.git import amends
+from atlasx.git import amends, elsewhere
 
 pytestmark = [
     needs_git,
@@ -363,6 +363,16 @@ def test_another_repository_is_asked_for_its_own_files(root, till):
     said = runs(root, "commit", "-a", "-m", "Say how")
     assert "desk/shut.py does not exist here, nor in Till" in said
     assert "desk/open.py" not in said
+
+
+def test_what_git_tells_its_hooks_is_not_said_to_another_repository(monkeypatch):
+    """Not every system has to ask git about the other one's files, so this asks on each of them."""
+    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_AUTHOR_NAME"):
+        monkeypatch.setenv(name, "x")
+    told = elsewhere()
+    assert "GIT_DIR" not in told
+    assert "GIT_INDEX_FILE" not in told
+    assert told["GIT_AUTHOR_NAME"] == "x"
 
 
 def test_a_worktree_asks_another_repository_and_not_itself(root, till):

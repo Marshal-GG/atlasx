@@ -309,6 +309,11 @@ def test_a_hook_with_windows_line_endings_is_named(root):
     assert "Windows line endings" in said.said
     assert said.on == (os.name != "posix")
     assert said.todo.endswith("\ntools/hooks/* text eol=lf")
+    # Only the one that others get has them: it runs here all the same.
+    path.write_bytes(CHECKS.encode())
+    said = hook.state(root)
+    assert said.on
+    assert "on here, but its hook has Windows line endings" in said.said
 
 
 def test_a_hook_of_their_own_is_given_the_line_to_add(root):

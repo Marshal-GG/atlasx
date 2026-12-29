@@ -81,7 +81,7 @@ jobs:
       - uses: ./
         with:
           root: .
-          exclude: "docs/* drafts/*"
+          exclude: "examples/* drafts/*"
           links-only: "true"
           names: "true"
           pages: "true"

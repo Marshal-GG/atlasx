@@ -232,8 +232,8 @@ expect: FAILED tests/test_commits.py::test_a_squashed_branch_is_one_commit
 
 === another repository is asked without this one's index
 file: src/atlasx/git.py
-cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_another_repository_is_asked_for_its_own_files
-expect: FAILED tests/test_commits.py::test_another_repository_is_asked_for_its_own_files
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_what_git_tells_its_hooks_is_not_said_to_another_repository
+expect: FAILED tests/test_commits.py::test_what_git_tells_its_hooks_is_not_said_to_another_repository
 --- old
 "GIT_INDEX_FILE", 
 --- new
@@ -241,8 +241,8 @@ expect: FAILED tests/test_commits.py::test_another_repository_is_asked_for_its_o
 
 === another repository is asked without this one's place
 file: src/atlasx/git.py
-cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_a_worktree_asks_another_repository_and_not_itself
-expect: FAILED tests/test_commits.py::test_a_worktree_asks_another_repository_and_not_itself
+cmd: python -m pytest -q -p no:cacheprovider tests/test_commits.py -k test_what_git_tells_its_hooks_is_not_said_to_another_repository
+expect: FAILED tests/test_commits.py::test_what_git_tells_its_hooks_is_not_said_to_another_repository
 --- old
 "GIT_DIR", 
 --- new
