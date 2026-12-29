@@ -10,6 +10,7 @@ import os
 import sys
 import time
 import tomllib
+from codecs import BOM_UTF16_BE, BOM_UTF16_LE
 from collections import Counter
 from collections.abc import Callable, Collection
 from pathlib import Path
@@ -236,8 +237,10 @@ def _read_settings(root: Path) -> dict:
 def _table(path: Path, names: tuple[str, ...]) -> dict | None:
     """The settings in the table [names] of the TOML file [path], or None when it has none."""
     try:
-        with path.open("rb") as file:
-            table = tomllib.load(file)
+        held = path.read_bytes()
+        # PowerShell writes a file with a mark at its start, and an old one in two bytes a letter.
+        coding = "utf-16" if held.startswith((BOM_UTF16_LE, BOM_UTF16_BE)) else "utf-8-sig"
+        table = tomllib.loads(held.decode(coding))
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as error:
@@ -591,7 +594,9 @@ def _check(args: argparse.Namespace) -> int:
         palette = colour.for_stream(sys.stdout)
         for doc, line, said in _said(every, palette.missing, known.tree.unadded):
             print(f"{doc}:{line}: {said}")
-        print(palette.count(summary(findings, total, names), not (findings or names)))
+        nothing_new = before is not None and total == 0 and not names
+        said = "No Markdown file changed" if nothing_new else summary(findings, total, names)
+        print(palette.count(said, not (findings or names)))
         for said in unseen:
             print(said)
         in_step = not (undescribed or (change and change.findings))

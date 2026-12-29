@@ -336,3 +336,13 @@ expect: FAILED tests/test_pages.py::test_only_what_is_staged_is_compared
         *(change.findings if change else ()),
 --- new
 --- end
+
+=== settings that PowerShell wrote are read
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py -k test_settings_that_powershell_wrote_are_read
+expect: FAILED tests/test_pages.py::test_settings_that_powershell_wrote_are_read
+--- old
+ else "utf-8-sig"
+--- new
+ else "utf-8"
+--- end

@@ -251,3 +251,51 @@ expect: FAILED tests/test_hook.py::test_folders_can_be_named_as_a_shell_would_fi
 --- new
         found += [folder]
 --- end
+
+=== a clone whose other hooks are off is told so first
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_clone_whose_other_hooks_are_not_switched_on_is_told_so_first
+expect: FAILED tests/test_hook.py::test_a_clone_whose_other_hooks_are_not_switched_on_is_told_so_first
+--- old
+    others = [] if text is not None or _kept_at(top, folder / _NAME) else _folders_of_others(top)
+--- new
+    others = []
+--- end
+
+=== and once they are on, no other folder matters
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_clone_whose_other_hooks_are_not_switched_on_is_told_so_first
+expect: FAILED tests/test_hook.py::test_a_clone_whose_other_hooks_are_not_switched_on_is_told_so_first
+--- old
+    others = [] if text is not None or _kept_at(top, folder / _NAME) else _folders_of_others(top)
+--- new
+    others = [] if text is not None else _folders_of_others(top)
+--- end
+
+=== hooks that a test reads are no hooks of the repository
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_clone_whose_other_hooks_are_not_switched_on_is_told_so_first
+expect: FAILED tests/test_hook.py::test_a_clone_whose_other_hooks_are_not_switched_on_is_told_so_first
+--- old
+ and not _EXAMPLES.search(name)
+--- new
+--- end
+
+=== a page that is not committed cannot be tried
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_page_that_is_not_committed_yet_cannot_be_tried
+expect: FAILED tests/test_hook.py::test_a_page_that_is_not_committed_yet_cannot_be_tried
+--- old
+            if any(each.holds(name) for each in said_then[page])
+--- new
+--- end
+
+=== line endings that are kept already are not asked for
+file: src/atlasx/hook.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_hook.py -k test_a_hook_among_the_repositorys_files_is_to_be_committed
+expect: FAILED tests/test_hook.py::test_a_hook_among_the_repositorys_files_is_to_be_committed
+--- old
+.rstrip().endswith(": lf"):
+--- new
+.endswith("?"):
+--- end

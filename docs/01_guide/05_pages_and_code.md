@@ -82,7 +82,7 @@ reviews the change.
 ### Before each commit
 
 `atlasx check --staged` compares what is staged with the last commit, whatever else is on the disk.
-[`atlasx hook`](06_setting_it_up.md#4-check-each-commit) has git run it on each commit:
+[`atlasx hook`](06_setting_it_up.md#5-check-each-commit) has git run it on each commit:
 
 ```text
 $ atlasx hook

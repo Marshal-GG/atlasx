@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from atlasx.git import _blobs, _git
-from atlasx.pages import Pages, Settings
+from atlasx.pages import Pages, Settings, described_in
 
 LINE = 'atlasx check --staged --new-only --message "$1"'
 """What a commit-msg hook runs."""
@@ -46,6 +46,16 @@ _RUNS = re.compile(r"^(?!\s*#).*\batlasx\b.*\bcheck\b.*--staged\b", re.MULTILINE
 """A line of a hook that runs the check, and is not a comment."""
 _BY_ITSELF = re.compile(r"[/\\]atlasx\b|-m atlasx\b|\b(?:pipx|uvx|uv) (?:tool )?(?:run )?")
 """A hook that names the program's place, or has another program fetch it."""
+_HOOKS = (
+    "pre-commit",
+    "pre-push",
+    "prepare-commit-msg",
+    "post-commit",
+    "post-checkout",
+    "post-merge",
+)
+"""Hooks of git's that a repository may keep among its files."""
+_EXAMPLES = re.compile(r"(?:^|/)(?:tests?|fixtures?|examples?|samples?|templates?)(?:/|$)", re.I)
 _ALSO_THERE = ".local/bin"
 """Where pipx and uv put a program, in the person's own folder."""
 
@@ -153,8 +163,11 @@ def add(root: Path, settings: Settings | None = None) -> State:
     kept = _kept_at(top, path)
     todo = now.todo
     if kept and _git(top, "check-ignore", "-q", "--", kept) is None:
-        told = f"It is a file of the repository, to be committed: git add --chmod=+x {kept}"
-        todo = f"{told}\n{todo}" if todo else told
+        told = [f"It is a file of the repository, to be committed: git add --chmod=+x {kept}"]
+        if not (_git(top, "check-attr", "eol", "--", kept) or "").rstrip().endswith(": lf"):
+            told += ["Its line endings stay as they are with this line in .gitattributes:"]
+            told += [f"{posixpath.dirname(kept)}/* text eol=lf"]
+        todo = "\n".join([*told, *([todo] if todo else [])])
     where = kept or (path.relative_to(top).as_posix() if path.is_relative_to(top) else str(path))
     return State(now.on, f"added {where}; {now.said}", todo=todo)
 
@@ -198,6 +211,18 @@ def _off(
             + folder.as_posix(),
             todo=f"Put this in {place}. It checks each repository that has an atlasx.toml:\n"
             + (lines if text is not None else f"#!/bin/sh\n{lines}"),
+        )
+    others = [] if text is not None or _kept_at(top, folder / _NAME) else _folders_of_others(top)
+    if others:
+        which = "Switch them on" if len(others) == 1 else "Switch on those in use"
+        lines = [f"git config core.hooksPath {name}" for name in others]
+        return State(
+            False,
+            f"off: the repository keeps hooks in {' and in '.join(others)}, and git does not look "
+            "there",
+            todo="\n".join(
+                [f"{which}, once in each clone, and then run atlasx hook again:", *lines]
+            ),
         )
     if text is None:
         return State(False, f"off: no {_NAME} hook", missing=True)
@@ -253,9 +278,28 @@ def tried(root: Path, settings: Settings | None = None) -> State:
     known = Pages(root, settings)
     listed = _git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD") or ""
     names = sorted(name for name in listed.split("\0") if name and name not in known.docs)
-    changed = next(((name, pages[0].doc) for name in names if (pages := known.closest(name))), None)
+    # What a page says only on the disk is not in the commit that this one comes after.
+    docs = sorted({each.doc for each in known.described})
+    texts = _blobs(root, [f"HEAD:./{doc}" for doc in docs])
+    said_then = {
+        doc: described_in(doc, (text or b"").decode("utf-8", "replace"), known.folders)
+        for doc, text in zip(docs, texts, strict=True)
+    }
+    changed = next(
+        (
+            (name, page)
+            for name in names
+            for page in {each.doc: None for each in known.closest(name)}
+            if any(each.holds(name) for each in said_then[page])
+        ),
+        None,
+    )
     if changed is None:
-        return State(False, "on, but nothing is committed yet that a page describes")
+        return State(
+            False,
+            "on, but nothing can be tried: no page that is committed says what code it describes",
+            todo="Commit the pages, and then run atlasx hook --try again",
+        )
     name, page = changed
     with tempfile.TemporaryDirectory() as made_up:
         said, status = _with_a_change(top, inside + name, Path(made_up))
@@ -330,6 +374,20 @@ def _switched_off(top: Path, folder: Path) -> str:
         if name and (top / name).parent.resolve() != folder and _runs(_text(top / name) or "")
     ]
     return min(found, key=lambda name: (name.count("/"), name), default="")
+
+
+def _folders_of_others(top: Path) -> list[str]:
+    """The folders of hooks among the files of the repository, when git looks in none of them.
+
+    One that is added in git's own folder would be left behind on the day these are switched on.
+    """
+    listed = _git(top, "ls-files", "-z", "--", *(f":(glob)**/{name}" for name in _HOOKS)) or ""
+    found = {posixpath.dirname(name) for name in listed.split("\0") if name}
+    return sorted(
+        name
+        for name in found
+        if "hook" in posixpath.basename(name).lower() and not _EXAMPLES.search(name)
+    )
 
 
 def _kept_at(top: Path, path: Path) -> str:

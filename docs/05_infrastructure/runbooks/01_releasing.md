@@ -17,7 +17,10 @@ moved, because PATCH is counted from them.
 ## Cutting a release
 
 1. Make sure CI is green on `main`, and that `CHANGELOG.md` describes the changes under
-   **Unreleased**.
+   **Unreleased**. When the hook or [the guide to setting it up](../../01_guide/06_setting_it_up.md)
+   changed, follow the guide word for word, with the built wheel in an environment of its own: in a new
+   repository, and in a clone of an old one that has hooks already. Each place where you have to know
+   more than it says is a fault, of the guide or of atlasx.
 2. Open **Actions › Release › Run workflow**, on `main`.
 3. The workflow:
    1. works out the version and writes it into the package;

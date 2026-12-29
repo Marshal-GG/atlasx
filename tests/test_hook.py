@@ -232,6 +232,31 @@ def test_a_new_clone_is_told_how_to_switch_its_hooks_on(root, tmp_path_factory, 
     assert hook.state(clone) == hook.State(True, "on")
 
 
+def test_a_clone_whose_other_hooks_are_not_switched_on_is_told_so_first(root, capsys):
+    """One in git's own folder would do nothing any more from the day those are switched on."""
+    write(root, {"tests/hooks/pre-commit": "#!/bin/sh\n", "tools/pre-commit": "words\n"})
+    commit(root)
+    assert hook.state(root).missing
+    commit(root, {"tools/git-hooks/pre-push": "#!/bin/sh\nexit 0\n"})
+    assert main(["hook", str(root)]) == 1
+    said = capsys.readouterr().out
+    assert "off: the repository keeps hooks in tools/git-hooks, and git does not look there" in said
+    assert "\n  git config core.hooksPath tools/git-hooks\n" in said
+    assert not (root / ".git/hooks/commit-msg").exists()
+    # Which of two is in use, only the people who work there know
+    commit(root, {".githooks/pre-commit": "#!/bin/sh\nexit 0\n"})
+    said = hook.state(root)
+    assert "keeps hooks in .githooks and in tools/git-hooks" in said.said
+    assert said.todo.splitlines() == [
+        "Switch on those in use, once in each clone, and then run atlasx hook again:",
+        "git config core.hooksPath .githooks",
+        "git config core.hooksPath tools/git-hooks",
+    ]
+    git(root, "config", "core.hooksPath", "tools/git-hooks")
+    assert main(["hook", str(root)]) == 0
+    assert "added tools/git-hooks/commit-msg; on" in capsys.readouterr().out
+
+
 def test_a_folder_of_the_repository_gets_a_hook_that_checks_it_alone(root, capsys):
     page = PAGE.replace("src/refunds.py", "src/till.py")
     commit(root, {"packages/till/docs/till.md": page, "packages/till/src/till.py": "t = 1\n"})
@@ -246,6 +271,13 @@ def test_a_hook_among_the_repositorys_files_is_to_be_committed(root, capsys):
     assert main(["hook", str(root)]) == 0
     said = capsys.readouterr().out
     assert "\n  It is a file of the repository, to be committed: git add --chmod=+x tools/" in said
+    assert "line in .gitattributes:\n  tools/hooks/* text eol=lf\n" in said
+    (root / "tools/hooks/commit-msg").unlink()
+    write(root, {".gitattributes": "tools/hooks/* text eol=lf\n"})
+    assert main(["hook", str(root)]) == 0
+    said = capsys.readouterr().out
+    assert "to be committed" in said
+    assert ".gitattributes" not in said
 
 
 # What a hook holds
@@ -381,6 +413,18 @@ def test_trying_it_refuses_a_made_up_commit_and_leaves_nothing(real, capsys):
         capsys.readouterr().out
     )
     assert everything(real) == before
+
+
+def test_a_page_that_is_not_committed_yet_cannot_be_tried(real, capsys):
+    git(real, "mv", "docs/refunds.md", "docs/plain.md")
+    write(real, {"docs/plain.md": "# Refunds\n"})
+    commit(real)
+    write(real, {"docs/plain.md": PAGE})
+    install(real, hook.SCRIPT)
+    assert main(["hook", "--try", str(real)]) == 1
+    said = capsys.readouterr().out
+    assert "no page that is committed says what code it describes" in said
+    assert "\n  Commit the pages, and then run atlasx hook --try again\n" in said
 
 
 @pytest.mark.parametrize(

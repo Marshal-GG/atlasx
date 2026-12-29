@@ -33,7 +33,8 @@ pages = true
 ```
 
 A repository with a `pyproject.toml` can keep them there instead, in a `[tool.atlasx]` table. With
-settings in both, atlasx stops and says so.
+settings in both, atlasx stops and says so. The file is UTF-8 text; one written by PowerShell's `>`,
+which puts a mark at its start or writes UTF-16, is read as well.
 
 All of them are optional. Each `--exclude` adds a glob to these and to the built-in ones, and either
 `--links-only` or `links-only = true` checks links only. A repository with neither file uses the
@@ -119,6 +120,9 @@ With `--new-only`, a line counts what was there before and is not listed:
 No references to missing files or removed names in 2 Markdown files
 3 more were there before this change: atlasx check lists them
 ```
+
+Only the docs that the change can have broken are read, and when there is none, the line is
+`No Markdown file changed`.
 
 After more than 20 findings in more than one file, the files that hold the most come last, with a
 way to leave them out. A first run often finds most of its reports in a file or two, such as one

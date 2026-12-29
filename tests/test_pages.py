@@ -680,6 +680,15 @@ def test_settings_can_be_in_a_file_of_their_own(tmp_path, capsys):
     assert "atlasx.toml: pages must be true or false" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("coding", ["utf-8", "utf-8-sig", "utf-16"])
+def test_settings_that_powershell_wrote_are_read(tmp_path, capsys, coding):
+    """`"pages = true" > atlasx.toml` writes a mark at the start, or two bytes for each letter."""
+    write(tmp_path, {"src/app.py": "x = 1\n", "README.md": "# x\n"})
+    (tmp_path / "atlasx.toml").write_bytes("pages = true\r\n".encode(coding))
+    assert main(["check", "--root", str(tmp_path)]) == 1
+    assert "src/app.py:1: no page describes this file" in capsys.readouterr().out
+
+
 def test_settings_in_both_files_stop_the_check(tmp_path, capsys):
     write(tmp_path, {"atlasx.toml": "", "pyproject.toml": '[project]\nname = "x"\n'})
     assert main(["check", "--root", str(tmp_path)]) == 0

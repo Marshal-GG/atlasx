@@ -3,7 +3,8 @@
 <!-- atlasx: describes src/atlasx/hook.py src/atlasx/suggest.py -->
 
 From nothing to a repository that refuses a commit whose docs stayed behind. Run each command at the
-top of the repository. In a new one this takes five minutes; in an old one, step 3 takes longest.
+top of the repository, in any shell. In a new one this takes five minutes; in an old one, step 3 takes
+longest.
 
 ## 1. Install it
 
@@ -12,8 +13,8 @@ pipx install atlasx
 atlasx --version
 ```
 
-`uv tool install atlasx` does the same. Both put the command in `~/.local/bin`, and the hook of step 4
-looks there too. On Windows, `pip install atlasx` works as well.
+`uv tool install atlasx` does the same. Both put the command in `~/.local/bin`, and the hook of step 5
+looks there too.
 
 ## 2. Say what is old
 
@@ -21,9 +22,15 @@ looks there too. On Windows, `pip install atlasx` works as well.
 atlasx check
 ```
 
-In a new repository this finds nothing, and you can go on. In an old one it may list hundreds of
-references to files that are gone. You don't have to mend them first: put this in a file named
-`atlasx.toml` at the top, and from now on a commit is asked only for what it brings.
+The settings go into a file named `atlasx.toml` at the top. In a **new repository** the check finds
+nothing. Put this into the file, and every code file needs a page from the first day:
+
+```toml
+pages = true
+```
+
+In an **old repository** the check may list hundreds of references to files that are gone. You don't
+have to mend them first: with this, a commit is asked only for what it brings.
 
 ```toml
 new-only = true
@@ -35,7 +42,7 @@ Some of the list may not be faults at all. These settings, in the same file, tak
 |---|---|
 | Reports, minutes and other records of the past | `records = ["docs/reports/*"]`: only their links are checked |
 | A page that is made from somewhere else | `exclude = ["docs/built/*"]`: it is not read |
-| Files of another repository of yours | `[other-repositories]`, then `Till = "../till"`: they are looked for there |
+| Files of another repository of yours | `[other-repositories]`, then `Till = "../till"`: they are looked for in that folder where a paragraph names Till |
 | Paths as they are typed in an app's own folder | `path-roots = ["desktop"]`: paths may start there too |
 
 Lines such as `[other-repositories]` go at the end of the file, after the others.
@@ -76,15 +83,27 @@ What to decide:
 - **A page that a program writes** loses the comment at its next run. Put it into the program, where it
   writes the page's first lines.
 
-When all code has a page, `pages = true` in `atlasx.toml` keeps it so. `pages-exclude` leaves out code
-that needs none.
+Beside `new-only = true`, `pages = true` asks for a page only where the code is new. `pages-exclude`
+leaves out code that needs none.
 
-## 4. Check each commit
+## 4. Commit it
+
+The settings, and the pages you changed:
+
+```sh
+git add atlasx.toml docs
+git commit -m "Each page says which code it describes"
+```
+
+## 5. Check each commit
 
 ```text
 $ atlasx hook
 .: added .git/hooks/commit-msg; on
 ```
+
+When there is a hook already, or another program runs the hooks, it writes nothing and says what to put
+where. [Where the hook goes](#where-the-hook-goes) has each case.
 
 Then see that it works. This runs the hook on a made-up commit that it has to refuse, and changes
 nothing in the repository:
@@ -92,16 +111,6 @@ nothing in the repository:
 ```text
 $ atlasx hook --try
 .: on: a commit that changed src/shop/refunds.py without docs/refunds.md was refused
-```
-
-When there is a hook already, or another program runs the hooks, `atlasx hook` writes nothing and says
-what to put where. The next section has each case.
-
-## 5. Commit it
-
-```sh
-git add atlasx.toml docs
-git commit -m "Each page says which code it describes"
 ```
 
 From now on, a commit that changes code without its page is refused, and names the page. Change the
@@ -127,9 +136,10 @@ atlasx hook
 git add --chmod=+x .githooks/commit-msg
 ```
 
-Any folder will do, also one that holds your other hooks. `--chmod=+x` matters when you work on
-Windows: git skips a hook that is not executable on macOS and Linux. Add this line to
-`.gitattributes`, so that an editor on Windows cannot leave line endings that no other shell reads:
+Any folder will do. When one holds hooks of yours already, take that one: git looks in one folder only.
+`--chmod=+x` matters when you work on Windows: git skips a hook that is not executable on macOS and
+Linux. Add this line to `.gitattributes`, so that Windows leaves no line endings in it that other shells
+cannot read, and commit the two:
 
 ```text
 .githooks/* text eol=lf
@@ -142,7 +152,9 @@ git config core.hooksPath .githooks
 ```
 
 Write that line where people read how to start, such as in `CONTRIBUTING.md`. In a clone where it is
-missing, `atlasx hook --check` says so and names the line.
+missing, `atlasx hook` says so and names the line, also when the folder holds only other hooks so far.
+A branch from before the hook has no such file, so its commits are not checked until the hook is
+merged into it.
 
 ### A hook of your own
 
@@ -188,8 +200,8 @@ repos:
 ### One folder for all your repositories
 
 When your own git settings name a `core.hooksPath`, every repository on the machine takes its hooks
-from there. `atlasx hook` writes nothing into it. Put this line in its `commit-msg` hook, and each
-repository that has an `atlasx.toml` is checked:
+from there. `atlasx hook` writes nothing into it. Put this line in its `commit-msg` hook, below
+`#!/bin/sh` when that is a new file, and each repository that has an `atlasx.toml` is checked:
 
 ```sh
 [ ! -f atlasx.toml ] || atlasx check --staged --new-only --message "$1" || exit 1
@@ -219,9 +231,8 @@ reported.
 | `git commit`, also with `-a` or some files | What goes into it is checked |
 | `git commit --amend` | A page that changed in the commit before you amended it counts |
 | `git commit --fixup` | A page that changed in the commit it belongs to counts |
-| `git merge` | Reported is what the merge itself broke, not what one side brought with it. Pages are not compared, as the commits it brings were |
-| `git merge --squash`, then `git commit` | One commit like any other. A reason in one of the messages it holds counts |
-| `git revert` | A commit that gave a reason needs no other to be taken back |
+| `git merge` | Only what the merge itself broke is reported, and not what one side brought with it. Pages are not compared, as the commits it brings were |
+| `git merge --squash`, then `git commit` | It is one commit like any other. A reason in one of the messages it joins counts |
 | `git cherry-pick`, `git revert`, `git rebase`, `git am` | git runs no `commit-msg` hook. The first two run it when you go on with `--continue` after a conflict |
 | `git commit --no-verify` | git runs no hook |
 | A commit, a merge or an edit made on GitHub | No hook runs there |
