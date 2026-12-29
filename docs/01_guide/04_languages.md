@@ -6,7 +6,7 @@
   src/atlasx/swift.py src/atlasx/java.py src/atlasx/c.py
 -->
 
-A draft. Besides Python, JavaScript and TypeScript, whose rules are in
+Besides Python, JavaScript and TypeScript, whose rules are in
 [the atlas](03_the_atlas.md) and in [How it works](../00_overview/01_how_it_works.md), atlasx reads
 these languages, in the atlas and with `atlasx check --since`:
 

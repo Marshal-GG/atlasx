@@ -5,7 +5,7 @@
   src/atlasx/python.py src/atlasx/javascript.py
 -->
 
-A draft. The atlas is a map of your repository's code and its Markdown docs, for you and for your
+The atlas is a map of your repository's code and its Markdown docs, for you and for your
 coding agent. It reads Python, JavaScript, TypeScript and [other languages](04_languages.md), and
 answers five questions before you change, delete or add code:
 

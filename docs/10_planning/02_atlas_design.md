@@ -1,6 +1,6 @@
 # The atlas design
 
-A draft. It says what `atlasx index` and the questions answer, and why they are built this way.
+This says what `atlasx index` and the questions answer, and why they are built this way.
 
 ## What the atlas is for
 
