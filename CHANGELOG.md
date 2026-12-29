@@ -4,6 +4,8 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 ## Unreleased
 
+## 2026.12.10 (2026-12-29)
+
 ### A page and the code it describes change together
 
 - A page can say which code it describes, in a comment such as

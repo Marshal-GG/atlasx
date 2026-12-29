@@ -124,7 +124,7 @@ hook of your own. `atlasx hook --check ~/code/*` says which of your repositories
 ## In CI
 
 ```yaml
-- uses: Marshal-GG/atlasx@v2026.12.9
+- uses: Marshal-GG/atlasx@v2026.12.10
 ```
 
 Each reference to a missing file shows as an annotation on its line of the pull request. The
@@ -142,7 +142,7 @@ With [pre-commit](https://pre-commit.com), add atlasx to `.pre-commit-config.yam
 ```yaml
 repos:
   - repo: https://github.com/Marshal-GG/atlasx
-    rev: v2026.12.9
+    rev: v2026.12.10
     hooks:
       - id: atlasx
 ```
