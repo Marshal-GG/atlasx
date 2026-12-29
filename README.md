@@ -189,7 +189,7 @@ atlasx duplicates                 # what is defined twice?
 | `--pages` | Also report code that no page describes. |
 | `--names-exclude GLOB` | With `--since` or `--staged`, check no names in matching Markdown files; their paths are still checked. Changelogs, release notes, and migration and upgrade guides are always left out of the names check. |
 | `--json` | Print the findings as JSON instead. |
-| `--format FORMAT` | `text` (the default), or `github` for one `::error` annotation per finding, which GitHub Actions shows on the pull request. Cannot be combined with `--json`. |
+| `--format FORMAT` | `text` (the default), `github` for one `::error` annotation per finding, or `gitlab` for a Code Quality JSON report. Cannot be combined with `--json`. |
 
 For example: `atlasx check --root ../website --exclude "drafts/*"`.
 

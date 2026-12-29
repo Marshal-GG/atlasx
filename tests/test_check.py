@@ -899,3 +899,45 @@ def test_html_attributes_are_checked_as_links(tmp_path):
         ("docs/guide.md", 4, "docs/missing.png", "link"),
         ("docs/guide.md", 6, "manual.html", "link"),
     ]
+
+
+def test_gitlab_format_reports_findings_and_stable_fingerprints(tmp_path: Path, capsys) -> None:
+    import json
+    from atlasx import cli
+
+    doc = tmp_path / "README.md"
+    doc.write_text("See [one](src/missing.py)\nand [two](src/missing.py)\n", encoding="utf-8")
+    code = cli.main(["check", "--root", str(tmp_path), "--format", "gitlab"])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.err.strip()
+    first = json.loads(captured.out)
+    assert len(first) == 2
+    assert first[0]["check_name"] == "atlasx-link"
+    assert first[0]["severity"] == "major"
+    assert first[0]["location"] == {"path": "README.md", "lines": {"begin": 1}}
+    assert first[0]["fingerprint"] != first[1]["fingerprint"]
+
+    # Shifting the line number keeps fingerprints identical.
+    doc.write_text("\n\nSee [one](src/missing.py)\nand [two](src/missing.py)\n", encoding="utf-8")
+    code = cli.main(["check", "--root", str(tmp_path), "--format", "gitlab"])
+    captured = capsys.readouterr()
+    assert code == 1
+    second = json.loads(captured.out)
+    assert [e["location"]["lines"]["begin"] for e in second] == [3, 4]
+    assert [e["fingerprint"] for e in second] == [e["fingerprint"] for e in first]
+
+
+def test_gitlab_format_empty_and_json_conflict(tmp_path: Path, capsys) -> None:
+    import json
+    from atlasx import cli
+
+    (tmp_path / "README.md").write_text("No broken paths.\n", encoding="utf-8")
+    code = cli.main(["check", "--root", str(tmp_path), "--format", "gitlab"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert json.loads(captured.out) == []
+    assert captured.err.strip()
+
+    assert cli.main(["check", "--root", str(tmp_path), "--json", "--format", "gitlab"]) == 2
+    assert "--json cannot be combined with --format gitlab" in capsys.readouterr().err
