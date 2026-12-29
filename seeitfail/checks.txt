@@ -199,6 +199,16 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_excludes_from_the_root_add_to_defaults_and_command_line_globs
 --- old
+        exclude=DEFAULT_EXCLUDES + tuple(settings.get("exclude", [])) + excludes,
+--- new
+        exclude=DEFAULT_EXCLUDES + excludes,
+--- end
+
+=== and for names too
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_no_name_is_looked_for_in_a_doc_that_the_settings_leave_out
+expect: FAILED tests/test_pages.py::test_no_name_is_looked_for_in_a_doc_that_the_settings_leave_out
+--- old
     excludes = DEFAULT_EXCLUDES + tuple(settings.get("exclude", [])) + tuple(args.exclude)
 --- new
     excludes = DEFAULT_EXCLUDES + tuple(args.exclude)
@@ -3617,8 +3627,8 @@ expect: FAILED tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not
 
 === a pattern with ! takes a path back
 file: src/atlasx/check.py
-cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not_reported
-expect: FAILED tests/test_check.py::test_a_folder_that_only_a_build_makes_is_not_reported
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_a_file_that_an_ignore_file_takes_back_is_reported
+expect: FAILED tests/test_check.py::test_a_file_that_an_ignore_file_takes_back_is_reported
 --- old
         if pattern and not pattern.startswith("!")
 --- new

@@ -410,6 +410,16 @@ def test_a_name_that_the_commit_removes_is_reported_too(tmp_path, capsys):
 
 
 @needs_git
+def test_no_name_is_looked_for_in_a_doc_that_the_settings_leave_out(tmp_path, capsys):
+    files = {"src/a.py": "def owed():\n    return 1\n", "drafts/a.md": "Call `owed()`.\n"}
+    since = repository(tmp_path, files)
+    commit(tmp_path, {"src/a.py": "def due():\n    return 1\n"})
+    assert main(["check", "--root", str(tmp_path), "--since", since]) == 1
+    assert "drafts/a.md:1: owed is no longer defined" in capsys.readouterr().out
+    write(tmp_path, {"atlasx.toml": 'exclude = ["drafts/*"]\n'})
+    assert main(["check", "--root", str(tmp_path), "--since", since]) == 0
+
+
 def test_the_first_commit_has_nothing_to_be_compared_with(tmp_path):
     git(tmp_path, "init", "-q", "-b", "main")
     write(tmp_path, {"docs/a.md": PAGE, "src/refunds.py": "a = 1\n"})

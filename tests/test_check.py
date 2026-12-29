@@ -97,9 +97,9 @@ def test_only_the_links_of_a_record_are_checked(tmp_path, capsys):
     write(tmp_path, "src/app.py")
     write(tmp_path, "pyproject.toml", '[tool.atlasx]\nrecords = ["notes/*"]\n')
     assert main(["check", "--root", str(tmp_path)]) == 1
-    assert (
-        capsys.readouterr().out.splitlines()[0] == "notes/2026.md:1: notes/plan.md does not exist"
-    )
+    said = capsys.readouterr().out
+    assert said.splitlines()[0] == "notes/2026.md:1: notes/plan.md does not exist"
+    assert "src/old.py" not in said
     assert len(found(tmp_path)) == 2
 
 
@@ -569,6 +569,14 @@ def test_a_folder_that_only_a_build_makes_is_not_reported(tmp_path):
         "web/gone",
         "web/kept/dist",
     ]
+
+
+def test_a_file_that_an_ignore_file_takes_back_is_reported(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    write(tmp_path, ".gitignore", "*.map\n!kept.map\n")
+    write(tmp_path, "web/app.js")
+    write(tmp_path, "README.md", "`web/app.map`, which a build makes, and `web/kept.map`.\n")
+    assert [target for _, _, target, _ in found(tmp_path)] == ["web/kept.map"]
 
 
 def test_the_command_names_each_finding_and_exits_with_1(tmp_path, capsys):
