@@ -10,7 +10,7 @@ import subprocess
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
@@ -77,6 +77,8 @@ class Finding:
     """``link`` for a Markdown link, ``code`` for a path written as code."""
     repository: str = ""
     """The other repository it is missing from, as the docs call it; empty for this one."""
+    moved_to: str = ""
+    """Where git says this missing path moved, when known; empty otherwise."""
 
 
 def check(
@@ -107,7 +109,8 @@ def check(
         only = links_only or _excluded(doc, records)
         findings.extend(check_file(root, doc, tops, only, tree, path_roots, others))
     ignored = _git_ignored(root, sorted({finding.target for finding in findings}))
-    return [finding for finding in findings if finding.target not in ignored], len(docs)
+    kept = [finding for finding in findings if finding.target not in ignored]
+    return _with_renames(root, kept), len(docs)
 
 
 def top_folders(root: Path) -> set[str]:
@@ -727,3 +730,50 @@ def _walked_markdown_files(root: Path) -> list[str]:
             if name.lower().endswith((".md", ".markdown")):
                 found.append(Path(folder, name).relative_to(root).as_posix())
     return found
+
+
+def _git_renames(root: Path, missing: set[str]) -> dict[str, str]:
+    """Return old_path -> new_path for staged or committed renames involving [missing]."""
+    if not missing:
+        return {}
+    mapping: dict[str, str] = {}
+    try:
+        st = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )
+        if st.returncode != 0:
+            return {}
+        for line in st.stdout.splitlines():
+            if line.startswith("R") and " -> " in line:
+                old, new = line[3:].strip().split(" -> ", 1)
+                old_p, new_p = old.strip('"').replace("\\", "/"), new.strip('"').replace("\\", "/")
+                if old_p in missing:
+                    mapping[old_p] = new_p
+        still = missing - mapping.keys()
+        if still:
+            lg = subprocess.run(
+                ["git", "log", "-M", "--diff-filter=R", "--name-status", "--pretty=format:"],
+                cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+            )
+            if lg.returncode == 0:
+                for line in lg.stdout.splitlines():
+                    parts = line.split("\t")
+                    if len(parts) == 3 and parts[0].startswith("R"):
+                        old_p, new_p = parts[1].replace("\\", "/"), parts[2].replace("\\", "/")
+                        if old_p in still:
+                            mapping.setdefault(old_p, new_p)
+    except OSError:
+        return {}
+    return mapping
+
+
+def _with_renames(root: Path, findings: list[Finding]) -> list[Finding]:
+    missing = {f.target for f in findings if not f.repository}
+    renames = _git_renames(root, missing)
+    if not renames:
+        return findings
+    return [
+        replace(f, moved_to=renames[f.target]) if not f.repository and f.target in renames else f
+        for f in findings
+    ]
