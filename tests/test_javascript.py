@@ -326,11 +326,11 @@ def test_a_file_nested_too_deep_is_kept_with_the_reason():
 @pytest.mark.parametrize(
     "text",
     [
-        "//\n" * 10_000 + "let a = 1;\n",
-        "let a = " + "b\n< " * 8_000 + "c;\n",
-        "a" + "\n.b" * 100_000 + ";\n",
-        "let a = " + ("<a>{[" + "<b>\nx{c(1)}</b>,\n" * 60) * 150,
-        "/* " * 50_000,
+        "//\n" * 20_000 + "let a = 1;\n",
+        "let a = " + "b\n< " * 16_000 + "c;\n",
+        "a" + "\n.b" * 150_000 + ";\n",
+        "let a = " + ("<a>{[" + "<b>\nx{c(1)}</b>,\n" * 120) * 150,
+        "/* " * 80_000,
         "a\n/[" * 10 + "/[" * 30_000,
     ],
     ids=[
@@ -343,7 +343,8 @@ def test_a_file_nested_too_deep_is_kept_with_the_reason():
     ],
 )
 def test_a_strange_file_is_read_or_refused_at_once(text):
-    # The processor's time, enough of it for a slow machine: without its guard each takes far more.
+    # The processor's time, enough of it for a slow machine.  Each text is so long that a fast one
+    # needs well over that without the guard.
     start = time.process_time()
     entry(text, "app.jsx")
     assert time.process_time() - start < 5
