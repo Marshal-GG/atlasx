@@ -86,7 +86,8 @@ def _message(finding: Finding | NameFinding, target: str, unadded: Collection[st
         return f"no file matches {target}"
     if finding.repository:
         return f"{target} does not exist here, nor in {finding.repository}"
-    return f"{target} does not exist"
+    moved = getattr(finding, "moved_to", "")
+    return f"{target} does not exist (now {moved})" if moved else f"{target} does not exist"
 
 
 # More findings than this do not fit on a screen, so the files that hold most are listed after.

@@ -941,3 +941,39 @@ def test_gitlab_format_empty_and_json_conflict(tmp_path: Path, capsys) -> None:
 
     assert cli.main(["check", "--root", str(tmp_path), "--json", "--format", "gitlab"]) == 2
     assert "--json cannot be combined with --format gitlab" in capsys.readouterr().err
+
+
+def test_missing_file_reports_staged_and_committed_git_renames(tmp_path: Path, capsys) -> None:
+    import json, subprocess
+    from atlasx import cli
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    git("init")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "old.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "src" / "a.py").write_text("y = 2\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("See [old](src/old.py)\nand [a](src/a.py)\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "init")
+
+    git("mv", "src/old.py", "src/new.py")
+    git("commit", "-m", "rename old to new")
+
+    git("mv", "src/a.py", "src/b.py")
+
+    code = cli.main(["check", "--root", str(tmp_path), "--json"])
+    assert code == 1
+    data = json.loads(capsys.readouterr().out)
+    by_target = {e["target"]: e.get("moved_to", "") for e in data}
+    assert by_target["src/old.py"] == "src/new.py"
+    assert by_target["src/a.py"] == "src/b.py"
+
+    code = cli.main(["check", "--root", str(tmp_path)])
+    assert code == 1
+    out = capsys.readouterr().out
+    assert "src/old.py does not exist (now src/new.py)" in out
+    assert "src/a.py does not exist (now src/b.py)" in out
