@@ -592,6 +592,27 @@ def test_files_that_changed_without_the_same_page_are_one_line(tmp_path, capsys)
 
 
 @needs_git
+def test_files_that_changed_without_the_same_page_are_one_entry_on_gitlab(tmp_path, capsys):
+    whole = "<!-- atlasx: describes src/ -->\nThe whole.\n"
+    names = ["a.py", "b.py", "c.py"]
+    base = repository(tmp_path, {"docs/a.md": whole, **{f"src/{name}": "" for name in names}})
+    arguments = ["check", "--since", base, "--format", "gitlab", "--root", str(tmp_path)]
+
+    def entry(*changed: str) -> dict:
+        """The one entry after these files have changed."""
+        commit(tmp_path, {f"src/{name}": "x = 1\n" for name in changed})
+        assert main(arguments) == 1
+        (found,) = json.loads(capsys.readouterr().out)
+        return found
+
+    two = entry("a.py", "b.py")
+    assert two["description"] == "src/a.py and src/b.py changed, and this page did not"
+    assert two["check_name"] == "atlasx-unchanged"
+    assert two["location"] == {"path": "docs/a.md", "lines": {"begin": 1}}
+    assert entry("c.py")["fingerprint"] != two["fingerprint"]
+
+
+@needs_git
 def test_the_other_pages_that_would_do_are_named(tmp_path, capsys):
     other = PAGE + "And why.\n"
     base = repository(tmp_path, {"docs/a.md": PAGE, "docs/b.md": other, "src/refunds.py": ""})
@@ -611,6 +632,20 @@ def test_a_reason_is_a_notice_on_github(tmp_path, capsys):
     assert main(["check", "--since", base, "--format", "github", "--root", str(tmp_path)]) == 0
     assert capsys.readouterr().out.splitlines()[0] == (
         f"::notice::{name[:7]} says its docs need no change: only the spaces moved (Tidy)"
+    )
+
+
+@needs_git
+def test_a_reason_is_said_beside_the_report_for_gitlab(tmp_path, capsys):
+    base = repository(tmp_path, {"docs/a.md": PAGE, "src/refunds.py": "a = 1\n"})
+    name = commit(
+        tmp_path, {"src/refunds.py": "a=1\n"}, "Tidy\n\nDocs: none, only the spaces moved"
+    )
+    assert main(["check", "--since", base, "--format", "gitlab", "--root", str(tmp_path)]) == 0
+    printed = capsys.readouterr()
+    assert json.loads(printed.out) == []
+    assert printed.err.splitlines()[-1] == (
+        f"{name[:7]} says its docs need no change: only the spaces moved (Tidy)"
     )
 
 

@@ -16,7 +16,7 @@
 | `--new-only` | With `--since` or `--staged`, leave out [what was wrong before the change](05_pages_and_code.md#in-a-repository-with-old-faults). |
 | `--names-exclude GLOB` | With `--since` or `--staged`, check no names in the Markdown files that match; their paths are still checked. Give it more than once for more. |
 | `--json` | Print the findings as JSON. |
-| `--format FORMAT` | `text`, the default, or `github`: see [the formats](#the-formats). Not with `--json`. |
+| `--format FORMAT` | `text`, the default, `github` or `gitlab`: see [the formats](#the-formats). Not with `--json`. |
 
 `atlasx --version` prints the version, and `atlasx check --help` the options.
 
@@ -202,10 +202,34 @@ on the pull request's line, then the line that counts them.
 With `--since`, a name that went is an annotation too:
 `::error file=docs/guide.md,line=12::refund is no longer defined (it was in shop/app.py)`.
 
+**GitLab**, with `--format gitlab`: a
+[Code Quality report](https://docs.gitlab.com/ci/testing/code_quality/), a JSON list with one object
+for each line of the text output, or `[]` when there is none. GitLab shows them on the merge request
+when [the job keeps the report](02_continuous_integration.md#gitlab-ci). The lines that count go to
+standard error, so that the report can be written to a file.
+
+```json
+[
+  {
+    "description": "src/refunds.py does not exist",
+    "check_name": "atlasx-code",
+    "fingerprint": "01dd216e85ea66fac0da220c39f786f459ad8cef68acd442a32a054334ed952c",
+    "severity": "major",
+    "location": {"path": "README.md", "lines": {"begin": 5}}
+  }
+]
+```
+
+`check_name` is `atlasx-` and the `kind` above. The fingerprint stays the same when only the line or the
+words change, so GitLab knows an old finding from a new one.
+
+With `--root` in a folder of the repository, the files in both formats are named from the top of the
+repository, as GitHub and GitLab know them.
+
 ## The exit status
 
 | Status | When |
 |---|---|
 | 0 | Nothing was found |
 | 1 | At least one reference to a missing file; with `--since` or `--staged`, a name that went, or code that changed without its page; with `--pages`, code that no page describes |
-| 2 | Nothing was checked: an option is wrong, or `--json` was given with `--format github`; `--root` is not a folder; the settings are not valid, because the file is not TOML, it holds an unknown setting, a value is of the wrong type, or both files have settings; or `--since` or `--staged` was given outside a git repository, with a revision git does not know, or with one that shares no history with `HEAD` in this clone |
+| 2 | Nothing was checked: an option is wrong, or `--json` was given with `--format github` or `gitlab`; `--root` is not a folder; the settings are not valid, because the file is not TOML, it holds an unknown setting, a value is of the wrong type, or both files have settings; or `--since` or `--staged` was given outside a git repository, with a revision git does not know, or with one that shares no history with `HEAD` in this clone |

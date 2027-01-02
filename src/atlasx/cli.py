@@ -34,6 +34,9 @@ from atlasx.languages import EVERY, READERS, language_of, spoken
 from atlasx.names import NameFinding, _base, check_names, check_staged_names
 from atlasx.pages import Change, PageFinding, Pages
 
+Found = Finding | NameFinding | PageFinding
+"""One thing that the check found."""
+
 
 def summary(findings: list[Finding], total: int, names: list[NameFinding] | None = None) -> str:
     """One line saying what was found in how many files.
@@ -128,34 +131,41 @@ def _escape_property(value: str) -> str:
     return _escape_message(value).replace(":", "%3A").replace(",", "%2C")
 
 
-def _said(
-    every: list[Finding | NameFinding | PageFinding],
-    paint: Callable[[str], str] = str,
-    unadded: Collection[str] = (),
-) -> list[tuple[str, int, str]]:
-    """``(file, line, what is wrong)`` for each thing found, with [paint] over what it names.
+def _together(every: list[Found]) -> list[list[Found]]:
+    """[every] thing found, with what is one thing to do in one list.
 
-    The files that changed without the same pages are one thing to do, so they are one line.
+    That is the files that changed without the same pages; anything else is alone in its list.
     """
-    said: list[tuple[str, int, str]] = []
-    together: dict[tuple[str, tuple[str, ...]], list[str]] = {}
+    groups: list[list[Found]] = []
+    behind: dict[tuple[str, tuple[str, ...]], list[Found]] = {}
     for finding in every:
-        if not isinstance(finding, PageFinding):
-            wrong = _message(finding, paint(finding.target), unadded)
-            said.append((finding.doc, finding.line, wrong))
-        elif finding.kind == "undescribed":
-            said.append((finding.doc, finding.line, "no page describes this file"))
-        else:
-            files = together.setdefault((finding.doc, finding.also), [])
-            files.append(finding.target)
-            if len(files) == 1:
-                said.append((finding.doc, finding.line, ""))
-    left = iter(together.items())
-    for number, (doc, line, message) in enumerate(said):
-        if not message:
-            (_, also), files = next(left)
-            said[number] = (doc, line, _unchanged(files, also, paint))
-    return said
+        group = [finding]
+        if isinstance(finding, PageFinding) and finding.kind == "unchanged":
+            group = behind.setdefault((finding.doc, finding.also), [])
+            group.append(finding)
+        if len(group) == 1:
+            groups.append(group)
+    return groups
+
+
+def _wrong(
+    group: list[Found], paint: Callable[[str], str] = str, unadded: Collection[str] = ()
+) -> str:
+    """What is wrong with one [group] of ``_together``, with [paint] over what it names."""
+    finding = group[0]
+    if not isinstance(finding, PageFinding):
+        return _message(finding, paint(finding.target), unadded)
+    if finding.kind == "undescribed":
+        return "no page describes this file"
+    return _unchanged([each.target for each in group], finding.also, paint)
+
+
+def _said(
+    every: list[Found], paint: Callable[[str], str] = str, unadded: Collection[str] = ()
+) -> list[tuple[str, int, str]]:
+    """``(file, line, what is wrong)`` for each thing found, with [paint] over what it names."""
+    groups = _together(every)
+    return [(group[0].doc, group[0].line, _wrong(group, paint, unadded)) for group in groups]
 
 
 def _unchanged(files: list[str], also: tuple[str, ...], paint: Callable[[str], str]) -> str:
@@ -391,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
         default="text",
         help=(
             "text (the default), github for one ::error annotation per finding, "
-            "or gitlab for a Code Quality JSON report"
+            "or gitlab for a Code Quality report"
         ),
     )
     indexing = commands.add_parser(
@@ -574,7 +584,7 @@ def _check(args: argparse.Namespace) -> int:
         findings, older = before.new(findings, links_only, records, path_roots, others)
         undescribed = None if undescribed is None else before.new_code(undescribed)
     findings = with_moves(root, findings, known.tree)
-    every: list[Finding | NameFinding | PageFinding] = [
+    every: list[Found] = [
         *findings,
         *(names or ()),
         *(change.findings if change else ()),
@@ -592,17 +602,19 @@ def _check(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps([_as_dict(finding) for finding in every], indent=2))
     elif args.format == "github":
+        above = _above_root(root)
         for doc, line, said in _said(every, unadded=known.tree.unadded):
-            print(f"::error file={_escape_property(doc)},line={line}::{_escape_message(said)}")
+            place = _escape_property(above + doc)
+            print(f"::error file={place},line={line}::{_escape_message(said)}")
         for said in excuses:
             print(f"::notice::{_escape_message(said)}")
         print("\n".join([summary(findings, total, names), *unseen, *about_pages]))
     elif args.format == "gitlab":
-        print(json.dumps(_gitlab_report(every, unadded=known.tree.unadded), indent=2))
-        print(
-            "\n".join([summary(findings, total, names), *unseen, *about_pages]),
-            file=sys.stderr,
-        )
+        report = _gitlab_report(every, _above_root(root), known.tree.unadded)
+        print(json.dumps(report, indent=2))
+        # Standard output is kept as the report, so it holds nothing else.
+        counted = [summary(findings, total, names), *unseen]
+        print("\n".join([*counted, *about_pages, *excuses]), file=sys.stderr)
     else:
         palette = colour.for_stream(sys.stdout)
         for doc, line, said in _said(every, palette.missing, known.tree.unadded):
@@ -627,31 +639,41 @@ def _check(args: argparse.Namespace) -> int:
     return 1 if every else 0
 
 
-def _gitlab_report(
-    findings: list[Finding | NameFinding | PageFinding],
-    unadded: set[str] | frozenset[str] = frozenset(),
-) -> list[dict]:
-    """[findings] formatted as a GitLab Code Quality report."""
-    report: list[dict] = []
-    seen: Counter[str] = Counter()
-    for finding, (doc, line, said) in zip(findings, _said(findings, unadded=unadded), strict=True):
-        target = getattr(finding, "target", "")
-        key = f"{doc}\0{target}\0{finding.kind}\0{said}"
-        seen[key] += 1
-        fingerprint = hashlib.sha256(f"{key}\0{seen[key]}".encode()).hexdigest()
+def _above_root(root: Path) -> str:
+    """The folders that [root] is in, from the top of its git repository, such as ``web/docs/``.
+
+    GitHub and GitLab show a finding on a file that is named from there.
+    """
+    return (_git(root, "rev-parse", "--show-prefix") or "").strip()
+
+
+def _gitlab_report(every: list[Found], above: str, unadded: Collection[str]) -> list[dict]:
+    """[every] thing found as a Code Quality report, which GitLab shows on the merge request.
+
+    GitLab takes two findings for one when their fingerprints are the same, and an old one for new
+    when its fingerprint changed.  So it is made of what is wrong and where, without the line, and
+    without the words, as git may come to know where a file went.
+    """
+    report = []
+    alike: Counter[str] = Counter()
+    for group in _together(every):
+        finding = group[0]
+        doc = above + finding.doc
+        what = "\0".join([doc, finding.kind, *(each.target for each in group)])
+        alike[what] += 1
         report.append(
             {
-                "description": said,
+                "description": _wrong(group, unadded=unadded),
                 "check_name": f"atlasx-{finding.kind}",
-                "fingerprint": fingerprint,
+                "fingerprint": hashlib.sha256(f"{what}\0{alike[what]}".encode()).hexdigest(),
                 "severity": "major",
-                "location": {"path": doc, "lines": {"begin": line}},
+                "location": {"path": doc, "lines": {"begin": finding.line}},
             }
         )
     return report
 
 
-def _as_dict(finding: Finding | NameFinding | PageFinding) -> dict:
+def _as_dict(finding: Found) -> dict:
     """[finding] for the JSON output, with another repository and a new place only where there is
     one."""
     fields = dataclasses.asdict(finding)

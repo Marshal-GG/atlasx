@@ -6,6 +6,10 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
 
 - When git saw a missing file move, `atlasx check` says where it is now:
   `src/refunds.py does not exist (now src/payments.py)`. With `--json` that is `moved_to` (#23).
+- `atlasx check --format gitlab` prints a Code Quality report, which GitLab shows on the merge
+  request (#22).
+- With `--root` in a folder of the repository, `--format github` names each file from the top of the
+  repository, so that GitHub shows the annotation on the right one.
 
 ## 2026.12.10 (2026-12-29)
 

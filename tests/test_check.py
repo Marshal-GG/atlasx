@@ -937,6 +937,61 @@ def test_gitlab_format_empty_and_json_conflict(tmp_path: Path, capsys) -> None:
     assert "--json cannot be combined with --format gitlab" in capsys.readouterr().err
 
 
+def gitlab(root: Path, capsys, *options: str) -> list[dict]:
+    """The report that is printed for GitLab, and nothing else with it."""
+    main(["check", "--root", str(root), "--format", "gitlab", *options])
+    return json.loads(capsys.readouterr().out)
+
+
+def test_mending_one_finding_leaves_the_others_as_they_were(tmp_path, capsys):
+    """GitLab then says that one is resolved, and that none is new."""
+    write(tmp_path, "README.md", "See [it](docs/gone.md).\nOr read `docs/gone.md`.\n")
+    write(tmp_path, "docs/guide.md", "Read `docs/gone.md` and `docs/went.md`.\n")
+    before = gitlab(tmp_path, capsys)
+    assert len({each["fingerprint"] for each in before}) == 4
+    write(tmp_path, "README.md", "See it there.\nOr read `docs/gone.md`.\n")
+    assert gitlab(tmp_path, capsys) == before[1:]
+
+
+@needs_git
+def test_a_fingerprint_stays_the_same_when_the_words_change(tmp_path, capsys):
+    """git knows where a file went only once that is staged, and the finding is the same one."""
+    write(tmp_path, "README.md", "Read `docs/old.md`.\n")
+    write(tmp_path, "docs/old.md", "How it is set up.\n")
+
+    def git(*args: str) -> None:
+        who = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+        subprocess.run(["git", "-C", str(tmp_path), *who, *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "x")
+    (tmp_path / "docs/old.md").rename(tmp_path / "docs/new.md")
+    (before,) = gitlab(tmp_path, capsys)
+    git("add", "-A")
+    (after,) = gitlab(tmp_path, capsys)
+    assert before["description"] == "docs/old.md does not exist"
+    assert after["description"] == "docs/old.md does not exist (now docs/new.md)"
+    assert after["fingerprint"] == before["fingerprint"]
+
+
+@needs_git
+def test_github_and_gitlab_are_given_paths_from_the_top_of_the_repository(tmp_path, capsys):
+    """Both show a finding on the file that is called so from there, whatever --root is."""
+    for site in ("web", "help"):
+        write(tmp_path, f"{site}/docs/guide.md", "See [it](gone.md).\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    assert main(["check", "--root", str(tmp_path / "web"), "--format", "github"]) == 1
+    assert capsys.readouterr().out.splitlines()[0] == (
+        "::error file=web/docs/guide.md,line=1::docs/gone.md does not exist"
+    )
+    (web,) = gitlab(tmp_path / "web", capsys)
+    (help_,) = gitlab(tmp_path / "help", capsys)
+    assert web["location"]["path"] == "web/docs/guide.md"
+    assert web["fingerprint"] != help_["fingerprint"]
+
+
+@needs_git
 def test_missing_file_reports_staged_and_committed_git_renames(tmp_path: Path, capsys) -> None:
     def git(*args: str) -> None:
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
@@ -944,6 +999,7 @@ def test_missing_file_reports_staged_and_committed_git_renames(tmp_path: Path, c
     git("init")
     git("config", "user.email", "test@example.com")
     git("config", "user.name", "Test")
+    git("config", "commit.gpgsign", "false")
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "old.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "src" / "a.py").write_text("y = 2\n", encoding="utf-8")

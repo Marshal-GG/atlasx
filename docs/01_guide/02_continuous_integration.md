@@ -83,8 +83,8 @@ GitHub's runners already have.
 
 ## GitLab CI
 
-In GitLab CI, pass `--format gitlab` and keep the output as a Code Quality report artifact so
-findings appear on merge requests:
+With `--format gitlab`, atlasx prints a Code Quality report. Let the job keep it, and GitLab shows each
+finding on the merge request:
 
 ```yaml
 docs:
@@ -97,8 +97,9 @@ docs:
       codequality: gl-code-quality-report.json
 ```
 
-The report prints `[]` when there are no findings, and the closing summary goes to stderr so the
-JSON file stays valid.
+When something is found the job fails, and GitLab keeps the report all the same. GitLab compares it
+with the report of the target branch to tell what is new, so let the job run there too. The line that
+counts the findings is in the job's log.
 
 ## Any other CI
 

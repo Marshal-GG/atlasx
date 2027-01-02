@@ -1,0 +1,115 @@
+about: the report for GitLab: each mutation hides a finding from it, or makes GitLab take one for another.
+
+=== files that changed without one page are one entry
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_files_that_changed_without_the_same_page_are_one_entry_on_gitlab
+expect: FAILED tests/test_pages.py::test_files_that_changed_without_the_same_page_are_one_entry_on_gitlab
+--- old
+    alike: Counter[str] = Counter()
+    for group in _together(every):
+--- new
+    alike: Counter[str] = Counter()
+    for group in [[each] for each in every]:
+--- end
+
+=== a page behind other files is another finding
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_files_that_changed_without_the_same_page_are_one_entry_on_gitlab
+expect: FAILED tests/test_pages.py::test_files_that_changed_without_the_same_page_are_one_entry_on_gitlab
+--- old
+*(each.target for each in group)])
+--- new
+finding.target])
+--- end
+
+=== the same finding twice in one doc is two entries
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_gitlab_format_reports_findings_and_stable_fingerprints
+expect: FAILED tests/test_check.py::test_gitlab_format_reports_findings_and_stable_fingerprints
+--- old
+        alike[what] += 1
+--- new
+--- end
+
+=== a link that is mended leaves the code that names the same file as it was
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_mending_one_finding_leaves_the_others_as_they_were
+expect: FAILED tests/test_check.py::test_mending_one_finding_leaves_the_others_as_they_were
+--- old
+    for group in _together(every):
+        finding = group[0]
+--- new
+    for group in _together(every):
+        finding = dataclasses.replace(group[0], kind="code")
+--- end
+
+=== a finding on another line is the same one
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_gitlab_format_reports_findings_and_stable_fingerprints
+expect: FAILED tests/test_check.py::test_gitlab_format_reports_findings_and_stable_fingerprints
+--- old
+        what = "\0".join([doc, 
+--- new
+        what = "\0".join([doc, str(finding.line), 
+--- end
+
+=== a finding in other words is the same one
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_a_fingerprint_stays_the_same_when_the_words_change
+expect: FAILED tests/test_check.py::test_a_fingerprint_stays_the_same_when_the_words_change
+--- old
+        what = "\0".join([doc, 
+--- new
+        what = "\0".join([doc, _wrong(group, unadded=unadded), 
+--- end
+
+=== GitLab is given paths from the top of the repository
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_github_and_gitlab_are_given_paths_from_the_top_of_the_repository
+expect: FAILED tests/test_check.py::test_github_and_gitlab_are_given_paths_from_the_top_of_the_repository
+--- old
+        doc = above + finding.doc
+--- new
+        doc = finding.doc
+--- end
+
+=== GitHub is given paths from the top of the repository
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_github_and_gitlab_are_given_paths_from_the_top_of_the_repository
+expect: FAILED tests/test_check.py::test_github_and_gitlab_are_given_paths_from_the_top_of_the_repository
+--- old
+            place = _escape_property(above + doc)
+--- new
+            place = _escape_property(doc)
+--- end
+
+=== an empty report is a report
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_gitlab_format_empty_and_json_conflict
+expect: FAILED tests/test_check.py::test_gitlab_format_empty_and_json_conflict
+--- old
+        print(json.dumps(report, indent=2))
+--- new
+        if report:
+            print(json.dumps(report, indent=2))
+--- end
+
+=== the report holds nothing but the report
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_gitlab_format_empty_and_json_conflict
+expect: FAILED tests/test_check.py::test_gitlab_format_empty_and_json_conflict
+--- old
+        print("\n".join([*counted, *about_pages, *excuses]), file=sys.stderr)
+--- new
+        print("\n".join([*counted, *about_pages, *excuses]))
+--- end
+
+=== a commit's reason is in the log beside the report
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_pages.py::test_a_reason_is_said_beside_the_report_for_gitlab
+expect: FAILED tests/test_pages.py::test_a_reason_is_said_beside_the_report_for_gitlab
+--- old
+        print("\n".join([*counted, *about_pages, *excuses]), file=sys.stderr)
+--- new
+        print("\n".join([*counted, *about_pages]), file=sys.stderr)
+--- end
