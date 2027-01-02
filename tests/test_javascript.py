@@ -328,7 +328,6 @@ def test_a_file_nested_too_deep_is_kept_with_the_reason():
     [
         "//\n" * 20_000 + "let a = 1;\n",
         "let a = " + "b\n< " * 16_000 + "c;\n",
-        "a" + "\n.b" * 150_000 + ";\n",
         "let a = " + ("<a>{[" + "<b>\nx{c(1)}</b>,\n" * 120) * 150,
         "/* " * 80_000,
         "a\n/[" * 10 + "/[" * 30_000,
@@ -336,7 +335,6 @@ def test_a_file_nested_too_deep_is_kept_with_the_reason():
     ids=[
         "a long comment",
         "comparisons",
-        "a long chain",
         "elements in one never closed",
         "a comment never closed",
         "patterns never closed",
@@ -348,6 +346,12 @@ def test_a_strange_file_is_read_or_refused_at_once(text):
     start = time.process_time()
     entry(text, "app.jsx")
     assert time.process_time() - start < 5
+
+
+def test_a_chain_of_many_names_is_cut():
+    """No question asks about a longer name, and those of a chain of thousands take gigabytes."""
+    used = entry("a" + "\n.b" * 100 + ";\n")["uses"]
+    assert max(name.count(".") for name in used) == 16
 
 
 def test_elements_that_never_close_are_each_tried_once():

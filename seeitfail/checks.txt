@@ -2751,8 +2751,8 @@ expect: FAILED tests/test_javascript.py::test_a_strange_file_is_read_or_refused_
 
 === javascript: a chain of thousands of names is cut
 file: src/atlasx/javascript.py
-cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript.py
-expect: FAILED tests/test_javascript.py::test_a_strange_file_is_read_or_refused_at_once
+cmd: python -m pytest -q -p no:cacheprovider tests/test_javascript.py::test_a_chain_of_many_names_is_cut
+expect: FAILED tests/test_javascript.py::test_a_chain_of_many_names_is_cut
 --- old
         for _ in range(_LONGEST_CHAIN):
 --- new
