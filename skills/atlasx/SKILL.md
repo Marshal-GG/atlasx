@@ -20,17 +20,19 @@ that names a file that is not there. Install it with `pipx install atlasx` or
    ```
 
    Add `--json` for output to parse.
-2. Before you change the doc, find out where the file went. The last commit that touched the path
-   says:
+2. Before you change the doc, find out where the file went. When git saw it move, the line says so,
+   as in `(now src/payments.py)`: point the doc there. Otherwise the last commit that touched the
+   path says:
 
    ```sh
    git log -1 --format=%h -- <path>
    git show --name-status -M --format= <that commit>
    ```
 
-   A line such as `R100 <path> <new path>` means it moved: point the doc at the new path. A line
-   `D <path>` means it was deleted: name what replaced it, or take the sentence out. If the first
-   command prints nothing, git never had the file, and the doc was wrong from the start.
+   A line `D <path>` means it was deleted: name what replaced it, or take the sentence out. A line
+   such as `R052 <path> <new path>` means that 52% of it is in the new file: it may have been cut
+   into parts, so look at what else that commit added. If the first command prints nothing, git
+   never had the file, and the doc was wrong from the start.
 3. Fix the doc. Bring the file back only when the doc is right and the deletion was the mistake.
 4. Run `atlasx check` again, until it prints `No references to missing files`.
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import hashlib
 import glob
+import hashlib
 import json
 import os
 import sys
@@ -27,6 +27,7 @@ from atlasx.check import (
     Others,
     _excluded,
     check,
+    with_moves,
 )
 from atlasx.git import RevisionError, _git, parents
 from atlasx.languages import EVERY, READERS, language_of, spoken
@@ -86,8 +87,8 @@ def _message(finding: Finding | NameFinding, target: str, unadded: Collection[st
         return f"no file matches {target}"
     if finding.repository:
         return f"{target} does not exist here, nor in {finding.repository}"
-    moved = getattr(finding, "moved_to", "")
-    return f"{target} does not exist (now {moved})" if moved else f"{target} does not exist"
+    now = f" (now {finding.moved_to})" if finding.moved_to else ""
+    return f"{target} does not exist{now}"
 
 
 # More findings than this do not fit on a screen, so the files that hold most are listed after.
@@ -572,6 +573,7 @@ def _check(args: argparse.Namespace) -> int:
     if before:
         findings, older = before.new(findings, links_only, records, path_roots, others)
         undescribed = None if undescribed is None else before.new_code(undescribed)
+    findings = with_moves(root, findings, known.tree)
     every: list[Finding | NameFinding | PageFinding] = [
         *findings,
         *(names or ()),
@@ -650,9 +652,11 @@ def _gitlab_report(
 
 
 def _as_dict(finding: Finding | NameFinding | PageFinding) -> dict:
-    """[finding] for the JSON output, which names another repository only where there is one."""
+    """[finding] for the JSON output, with another repository and a new place only where there is
+    one."""
     fields = dataclasses.asdict(finding)
-    return {key: value for key, value in fields.items() if value or key != "repository"}
+    seldom = ("repository", "moved_to")
+    return {key: value for key, value in fields.items() if value or key not in seldom}
 
 
 def _not_looked_for(name: str, count: int) -> str:

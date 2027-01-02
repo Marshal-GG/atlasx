@@ -99,6 +99,13 @@ README.md:5: src/refunds.py does not exist
 1 reference to a missing file in 1 of 3 Markdown files
 ```
 
+When git saw the file move, the line says [where it is
+now](../00_overview/01_how_it_works.md#where-a-missing-file-went):
+
+```text
+README.md:5: src/refunds.py does not exist (now src/payments.py)
+```
+
 With `--since`, a name that went has its own line, after any path on the same line, and the count
 names both:
 
@@ -163,9 +170,9 @@ In a terminal, the missing paths are drawn in colour; anywhere else the output i
 ]
 ```
 
-`kind` is `link` for a Markdown link, and `code` for a path written as code. With `--since`, a
-name that went is an object of its own, with `kind` `name`, the name as the doc writes it, and
-`was_in`, the file that defined it:
+`kind` is `link` for a Markdown link, and `code` for a path written as code. When git saw the file
+move, `moved_to` is the path it has now. With `--since`, a name that went is an object of its own,
+with `kind` `name`, the name as the doc writes it, and `was_in`, the file that defined it:
 
 ```json
 [

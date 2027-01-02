@@ -1,0 +1,210 @@
+about: where a missing file went: each mutation makes it say a wrong place, hide a right one, or take git longer.
+
+=== a file split into several moved to none of them
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_file_that_was_cut_into_parts_moved_to_none_of_them
+expect: FAILED tests/test_moved.py::test_a_file_that_was_cut_into_parts_moved_to_none_of_them
+--- old
+_ALIKE = "70%"
+--- new
+_ALIKE = "50%"
+--- end
+
+=== a file changed a little on the way has moved
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_file_that_was_changed_a_little_on_the_way_is_found
+expect: FAILED tests/test_moved.py::test_a_file_that_was_changed_a_little_on_the_way_is_found
+--- old
+_ALIKE = "70%"
+--- new
+_ALIKE = "100%"
+--- end
+
+=== a file is followed when it moved again
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_file_that_moved_twice_is_where_it_is_now
+expect: FAILED tests/test_moved.py::test_a_file_that_moved_twice_is_where_it_is_now
+--- old
+_MOVES = 10
+--- new
+_MOVES = 1
+--- end
+
+=== a file that is not there any more is no place to send anyone
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_file_that_a_merge_took_away_is_nowhere
+expect: FAILED tests/test_moved.py::test_a_file_that_a_merge_took_away_is_nowhere
+--- old
+    return {path: place for path, place in places.items() if place in files}
+--- new
+    return places
+--- end
+
+=== a deletion that is not committed came last
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py -k test_what_became_of_an_earlier_file_of_that_name_does_not_count
+expect: FAILED tests/test_moved.py::test_what_became_of_an_earlier_file_of_that_name_does_not_count[False-100]
+--- old
+    latest = _ends(_git(root, "diff-index", *shown, *compared, "--"))
+--- new
+    latest: dict[str, str] = {}
+--- end
+
+=== what is not committed goes before what is, when the whole history is read
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py -k test_what_became_of_an_earlier_file_of_that_name_does_not_count
+expect: FAILED tests/test_moved.py::test_what_became_of_an_earlier_file_of_that_name_does_not_count[False-0]
+--- old
+        ends = {**_ends(_log_of(root, sorted(left - latest.keys()), shown)), **latest}
+--- new
+        ends = {**latest, **_ends(_log_of(root, sorted(left), shown))}
+--- end
+
+=== deletions are looked at as well as moves
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py -k test_what_became_of_an_earlier_file_of_that_name_does_not_count
+expect: FAILED tests/test_moved.py::test_what_became_of_an_earlier_file_of_that_name_does_not_count[True-100]
+--- old
+"--diff-filter=DR", "--name-status", "--relative"
+--- new
+"--diff-filter=R", "--name-status", "--relative"
+--- end
+
+=== the newest commit that touched a path counts
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py -k test_what_became_of_an_earlier_file_of_that_name_does_not_count
+expect: FAILED tests/test_moved.py::test_what_became_of_an_earlier_file_of_that_name_does_not_count[True-100]
+--- old
+            ends.setdefault(path, next(parts) if letter.startswith("R") else "")
+--- new
+            ends[path] = next(parts) if letter.startswith("R") else ""
+--- end
+
+=== the commit being made is asked about what is staged
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_the_commit_being_made_is_what_counts_when_it_is_checked
+expect: FAILED tests/test_moved.py::test_the_commit_being_made_is_what_counts_when_it_is_checked
+--- old
+    compared = ("--cached", "HEAD") if staged else ("HEAD",)
+--- new
+    compared = ("HEAD",)
+--- end
+
+=== names are those of the root that is checked
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_the_root_that_is_checked_has_its_own_names
+expect: FAILED tests/test_moved.py::test_the_root_that_is_checked_has_its_own_names
+--- old
+"--name-status", "--relative", "-z")
+--- new
+"--name-status", "-z")
+--- end
+
+=== a file that only a merged branch had is found
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_file_that_a_branch_added_and_moved_is_found
+expect: FAILED tests/test_moved.py::test_a_file_that_a_branch_added_and_moved_is_found
+--- old
+        "--full-history",
+--- new
+--- end
+
+=== a path is asked for as it is written
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_path_that_git_cannot_be_asked_about_hides_no_other
+expect: FAILED tests/test_moved.py::test_a_path_that_git_cannot_be_asked_about_hides_no_other
+--- old
+        "--literal-pathspecs",
+--- new
+--- end
+
+=== your own settings for git change nothing
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_your_own_settings_for_git_change_nothing
+expect: FAILED tests/test_moved.py::test_your_own_settings_for_git_change_nothing
+--- old
+        "--no-follow",
+--- new
+--- end
+
+=== git is not asked for hundreds of paths by name
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_for_many_missing_files_the_whole_history_is_read_once
+expect: FAILED tests/test_moved.py::test_for_many_missing_files_the_whole_history_is_read_once
+--- old
+*(paths if len(paths) <= _BY_NAME else ())
+--- new
+*paths
+--- end
+
+=== nobody waits long for a hint
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_history_that_takes_too_long_is_left_unread
+expect: FAILED tests/test_moved.py::test_a_history_that_takes_too_long_is_left_unread
+--- old
+        longest=_LONGEST,
+--- new
+--- end
+
+=== a history that takes too long stops the look, and not the check
+file: src/atlasx/git.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_history_that_takes_too_long_is_left_unread
+expect: FAILED tests/test_moved.py::test_a_history_that_takes_too_long_is_left_unread
+--- old
+    except (OSError, subprocess.TimeoutExpired):
+--- new
+    except OSError:
+--- end
+
+=== the history is read only for what is reported
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_the_history_is_read_only_for_what_is_reported
+expect: FAILED tests/test_moved.py::test_the_history_is_read_only_for_what_is_reported
+--- old
+    if before:
+        findings, older = before.new(
+--- new
+    findings = with_moves(root, findings, known.tree)
+    if before:
+        findings, older = before.new(
+--- end
+
+=== a path that leads out of the repository hides no other
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_path_that_git_cannot_be_asked_about_hides_no_other
+expect: FAILED tests/test_moved.py::test_a_path_that_git_cannot_be_asked_about_hides_no_other
+--- old
+ if _resolve(root, root, target) is not None]
+--- new
+]
+--- end
+
+=== a path of another repository has no new place in this one
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_moved.py::test_a_path_of_another_repository_is_not_looked_for_in_this_one
+expect: FAILED tests/test_moved.py::test_a_path_of_another_repository_is_not_looked_for_in_this_one
+--- old
+        finding if finding.repository else replace(finding, moved_to=went.get(finding.target, ""))
+--- new
+        replace(finding, moved_to=went.get(finding.target, ""))
+--- end
+
+=== the line says where the file is now
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_missing_file_reports_staged_and_committed_git_renames
+expect: FAILED tests/test_check.py::test_missing_file_reports_staged_and_committed_git_renames
+--- old
+    return f"{target} does not exist{now}"
+--- new
+    return f"{target} does not exist"
+--- end
+
+=== JSON names no new place where there is none
+file: src/atlasx/cli.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_the_command_prints_json
+expect: FAILED tests/test_check.py::test_the_command_prints_json
+--- old
+    seldom = ("repository", "moved_to")
+--- new
+    seldom = ("repository",)
+--- end

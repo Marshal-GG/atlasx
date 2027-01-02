@@ -63,7 +63,8 @@ docs/guide.md:3: src/refunds.py does not exist
 ```
 
 Each line names the Markdown file and the line, then the missing path, both relative to the top of
-the repository. Fix the doc or bring the file back, and run it again until it reads:
+the repository. When git saw the file move, the line also says where it is now:
+`(now src/payments.py)`. Fix the doc or bring the file back, and run it again until it reads:
 
 ```text
 No references to missing files in 3 Markdown files

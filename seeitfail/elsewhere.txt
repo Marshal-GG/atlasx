@@ -210,9 +210,9 @@ file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_what_is_missing_from_both_is_said_so
 expect: FAILED tests/test_elsewhere.py::test_what_is_missing_from_both_is_said_so
 --- old
-if value or key != "repository"}
+    seldom = ("repository", "moved_to")
 --- new
-if True}
+    seldom = ("moved_to",)
 --- end
 
 === a table of numbers is refused

@@ -902,12 +902,9 @@ def test_html_attributes_are_checked_as_links(tmp_path):
 
 
 def test_gitlab_format_reports_findings_and_stable_fingerprints(tmp_path: Path, capsys) -> None:
-    import json
-    from atlasx import cli
-
     doc = tmp_path / "README.md"
     doc.write_text("See [one](src/missing.py)\nand [two](src/missing.py)\n", encoding="utf-8")
-    code = cli.main(["check", "--root", str(tmp_path), "--format", "gitlab"])
+    code = main(["check", "--root", str(tmp_path), "--format", "gitlab"])
     captured = capsys.readouterr()
     assert code == 1
     assert captured.err.strip()
@@ -920,7 +917,7 @@ def test_gitlab_format_reports_findings_and_stable_fingerprints(tmp_path: Path, 
 
     # Shifting the line number keeps fingerprints identical.
     doc.write_text("\n\nSee [one](src/missing.py)\nand [two](src/missing.py)\n", encoding="utf-8")
-    code = cli.main(["check", "--root", str(tmp_path), "--format", "gitlab"])
+    code = main(["check", "--root", str(tmp_path), "--format", "gitlab"])
     captured = capsys.readouterr()
     assert code == 1
     second = json.loads(captured.out)
@@ -929,24 +926,18 @@ def test_gitlab_format_reports_findings_and_stable_fingerprints(tmp_path: Path, 
 
 
 def test_gitlab_format_empty_and_json_conflict(tmp_path: Path, capsys) -> None:
-    import json
-    from atlasx import cli
-
     (tmp_path / "README.md").write_text("No broken paths.\n", encoding="utf-8")
-    code = cli.main(["check", "--root", str(tmp_path), "--format", "gitlab"])
+    code = main(["check", "--root", str(tmp_path), "--format", "gitlab"])
     captured = capsys.readouterr()
     assert code == 0
     assert json.loads(captured.out) == []
     assert captured.err.strip()
 
-    assert cli.main(["check", "--root", str(tmp_path), "--json", "--format", "gitlab"]) == 2
+    assert main(["check", "--root", str(tmp_path), "--json", "--format", "gitlab"]) == 2
     assert "--json cannot be combined with --format gitlab" in capsys.readouterr().err
 
 
 def test_missing_file_reports_staged_and_committed_git_renames(tmp_path: Path, capsys) -> None:
-    import json, subprocess
-    from atlasx import cli
-
     def git(*args: str) -> None:
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
 
@@ -956,7 +947,7 @@ def test_missing_file_reports_staged_and_committed_git_renames(tmp_path: Path, c
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "old.py").write_text("x = 1\n", encoding="utf-8")
     (tmp_path / "src" / "a.py").write_text("y = 2\n", encoding="utf-8")
-    (tmp_path / "README.md").write_text("See [old](src/old.py)\nand [a](src/a.py)\n", encoding="utf-8")
+    write(tmp_path, "README.md", "See [old](src/old.py)\nand [a](src/a.py)\n")
     git("add", ".")
     git("commit", "-m", "init")
 
@@ -965,14 +956,14 @@ def test_missing_file_reports_staged_and_committed_git_renames(tmp_path: Path, c
 
     git("mv", "src/a.py", "src/b.py")
 
-    code = cli.main(["check", "--root", str(tmp_path), "--json"])
+    code = main(["check", "--root", str(tmp_path), "--json"])
     assert code == 1
     data = json.loads(capsys.readouterr().out)
     by_target = {e["target"]: e.get("moved_to", "") for e in data}
     assert by_target["src/old.py"] == "src/new.py"
     assert by_target["src/a.py"] == "src/b.py"
 
-    code = cli.main(["check", "--root", str(tmp_path)])
+    code = main(["check", "--root", str(tmp_path)])
     assert code == 1
     out = capsys.readouterr().out
     assert "src/old.py does not exist (now src/new.py)" in out

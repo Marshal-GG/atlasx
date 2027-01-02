@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
 
-from atlasx.git import _blobs, elsewhere
+from atlasx.git import _blobs, elsewhere, moved
 
 # Docs that record the past, where a path to a file since deleted is expected.
 DEFAULT_EXCLUDES = (
@@ -78,7 +78,7 @@ class Finding:
     repository: str = ""
     """The other repository it is missing from, as the docs call it; empty for this one."""
     moved_to: str = ""
-    """Where git says this missing path moved, when known; empty otherwise."""
+    """Where the missing file is now, when git saw it move there; empty when it did not."""
 
 
 def check(
@@ -109,8 +109,7 @@ def check(
         only = links_only or _excluded(doc, records)
         findings.extend(check_file(root, doc, tops, only, tree, path_roots, others))
     ignored = _git_ignored(root, sorted({finding.target for finding in findings}))
-    kept = [finding for finding in findings if finding.target not in ignored]
-    return _with_renames(root, kept), len(docs)
+    return [finding for finding in findings if finding.target not in ignored], len(docs)
 
 
 def top_folders(root: Path) -> set[str]:
@@ -732,48 +731,17 @@ def _walked_markdown_files(root: Path) -> list[str]:
     return found
 
 
-def _git_renames(root: Path, missing: set[str]) -> dict[str, str]:
-    """Return old_path -> new_path for staged or committed renames involving [missing]."""
-    if not missing:
-        return {}
-    mapping: dict[str, str] = {}
-    try:
-        st = subprocess.run(
-            ["git", "status", "--porcelain"],
-            cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
-        )
-        if st.returncode != 0:
-            return {}
-        for line in st.stdout.splitlines():
-            if line.startswith("R") and " -> " in line:
-                old, new = line[3:].strip().split(" -> ", 1)
-                old_p, new_p = old.strip('"').replace("\\", "/"), new.strip('"').replace("\\", "/")
-                if old_p in missing:
-                    mapping[old_p] = new_p
-        still = missing - mapping.keys()
-        if still:
-            lg = subprocess.run(
-                ["git", "log", "-M", "--diff-filter=R", "--name-status", "--pretty=format:"],
-                cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
-            )
-            if lg.returncode == 0:
-                for line in lg.stdout.splitlines():
-                    parts = line.split("\t")
-                    if len(parts) == 3 and parts[0].startswith("R"):
-                        old_p, new_p = parts[1].replace("\\", "/"), parts[2].replace("\\", "/")
-                        if old_p in still:
-                            mapping.setdefault(old_p, new_p)
-    except OSError:
-        return {}
-    return mapping
+def with_moves(root: Path, findings: list[Finding], tree: Tree) -> list[Finding]:
+    """[findings], each with the place where its file is now, when git saw it move there.
 
-
-def _with_renames(root: Path, findings: list[Finding]) -> list[Finding]:
-    missing = {f.target for f in findings if not f.repository}
-    renames = _git_renames(root, missing)
-    if not renames:
-        return findings
+    This is for what will be reported: git takes a while to look through a long history.
+    """
+    targets = {finding.target for finding in findings}
+    # git refuses every question that holds a path which leads out of the repository.
+    asked = [target for target in targets if _resolve(root, root, target) is not None]
+    went = moved(root, asked, tree.files, tree.staged)
     return [
-        replace(f, moved_to=renames[f.target]) if not f.repository and f.target in renames else f
-        for f in findings
+        # A file of another repository is not one that this history can have had.
+        finding if finding.repository else replace(finding, moved_to=went.get(finding.target, ""))
+        for finding in findings
     ]

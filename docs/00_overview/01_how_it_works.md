@@ -94,6 +94,24 @@ page, it is that file.
 
 Anywhere else, each path is looked for on the disk.
 
+## Where a missing file went
+
+When git saw the file move, the line says where it is now:
+
+```text
+docs/guide.md:3: src/refunds.py does not exist (now src/payments.py)
+```
+
+atlasx looks at what is not committed yet, then at the commits that touched the path, the newest
+first, and follows a file that moved more than once. What happened to the path last counts: a file
+that was deleted in the end is nowhere, and so is one that moved and was deleted since.
+
+A file counts as moved when git finds the two at least 70% alike. git's own limit is 50%, and with
+that a file that was split into several would have moved to one of them.
+
+The history is read only when there is something to report. In a clone without it, as CI often makes,
+no new place is found, and neither is one that git would need more than ten seconds to look for.
+
 ## What it leaves alone
 
 Each of these could look like a missing file without being one, so atlasx does not report it:

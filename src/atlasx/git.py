@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import time
+from collections.abc import Collection, Iterable
 from pathlib import Path
 
 
@@ -30,16 +31,29 @@ def elsewhere() -> dict[str, str]:
     return {name: value for name, value in os.environ.items() if name not in _OF_ONE_REPOSITORY}
 
 
-def _git(root: Path, *args: str) -> str | None:
-    """What ``git`` prints for [args] in [root], or None when it fails."""
-    output = _git_bytes(root, *args)
+def _git(
+    root: Path, *args: str, given: str | None = None, longest: float | None = None
+) -> str | None:
+    """What ``git`` prints for [args] in [root], or None when it fails.
+
+    It has [given] on its standard input, and [longest] seconds when those are set.
+    """
+    output = _git_bytes(root, *args, given=given, longest=longest)
     return None if output is None else output.decode("utf-8", "replace")
 
 
-def _git_bytes(root: Path, *args: str) -> bytes | None:
+def _git_bytes(
+    root: Path, *args: str, given: str | None = None, longest: float | None = None
+) -> bytes | None:
     try:
-        done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
-    except OSError:
+        done = subprocess.run(
+            ["git", "-C", str(root), *args],
+            input=None if given is None else given.encode("utf-8"),
+            capture_output=True,
+            check=False,
+            timeout=longest,
+        )
+    except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout if done.returncode == 0 else None
 
@@ -110,6 +124,79 @@ def _changed(root: Path, *compared: str) -> dict[str, str]:
     )
     parts = listed.split("\0")
     return {name: letter[:1] for letter, name in zip(parts[::2], parts[1::2], strict=False)}
+
+
+# Where a file went
+
+_ALIKE = "70%"
+"""How much alike two files have to be for one to have become the other.
+
+At git's own 50%, a file that was split into several has moved to one of them.
+"""
+_MOVES = 10
+"""How many moves of one file are followed."""
+_BY_NAME = 100
+"""How many paths git is asked for by name: for more, reading the whole history takes no longer."""
+_LONGEST = 10
+"""How many seconds git may look through the history.  A hint is not worth a longer wait."""
+
+
+def moved(
+    root: Path, missing: Iterable[str], files: Collection[str], staged: bool = False
+) -> dict[str, str]:
+    """Where those of [missing] are now that git saw move, each to one of the [files] there are.
+
+    What happened to a path last is what counts: one that was deleted in the end is nowhere,
+    whatever became of a file that had its name before.  What is not committed came last of all;
+    with [staged] that is what the commit being made holds.
+    """
+    places = {path: path for path in missing}
+    if not places:
+        return {}
+    shown = (f"--find-renames={_ALIKE}", "--diff-filter=DR", "--name-status", "--relative", "-z")
+    compared = ("--cached", "HEAD") if staged else ("HEAD",)
+    latest = _ends(_git(root, "diff-index", *shown, *compared, "--"))
+    for _ in range(_MOVES):
+        left = {place for place in places.values() if place not in files}
+        if not left:
+            break
+        ends = {**_ends(_log_of(root, sorted(left - latest.keys()), shown)), **latest}
+        went = {path: ends.get(at) if at in left else at for path, at in places.items()}
+        places = {path: place for path, place in went.items() if place}
+    return {path: place for path, place in places.items() if place in files}
+
+
+def _log_of(root: Path, paths: list[str], shown: tuple[str, ...]) -> str | None:
+    """The moves and deletions in the commits that touched one of [paths], the newest first."""
+    if not paths:
+        return None
+    return _git(
+        root,
+        "--literal-pathspecs",
+        "log",
+        "--no-show-signature",
+        "--no-follow",
+        # A file that a branch both added and moved is in no other part of the history.
+        "--full-history",
+        # Where it went is another path than the one that is asked for.
+        "--full-diff",
+        *shown,
+        "--format=",
+        "--stdin",
+        given="\n".join(["HEAD", "--", *(paths if len(paths) <= _BY_NAME else ())]) + "\n",
+        longest=_LONGEST,
+    )
+
+
+def _ends(listed: str | None) -> dict[str, str]:
+    """What each path became when it last went, or "" when it was deleted, in what git [listed]."""
+    parts = iter((listed or "").split("\0"))
+    ends: dict[str, str] = {}
+    for letter in parts:
+        if letter:
+            path = next(parts)
+            ends.setdefault(path, next(parts) if letter.startswith("R") else "")
+    return ends
 
 
 # The commit being made
