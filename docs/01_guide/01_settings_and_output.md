@@ -87,8 +87,9 @@ Till = "../till"
 
 A path is then looked for in that folder too when its paragraph, list item or table row names the
 repository, in capitals or not, as in "Till has the same in `apps/desk/main.py`". One that is in
-neither is reported, with the name. Where that folder is not there, as on a CI machine that has only
-this repository, its paths are not looked for, and a line says how many there were.
+neither is reported, with the name, unless the name is there in small letters alone: "wait till" says
+nothing of Till. Where that folder is not there, as on a CI machine that has only this repository, its
+paths are not looked for, and a line says how many there were.
 
 ## The formats
 

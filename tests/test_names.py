@@ -238,6 +238,7 @@ def test_a_package_the_code_imported_is_not_a_name_of_the_code(tmp_path):
 def test_code_blocks_ignored_lines_and_excluded_docs_are_skipped(tmp_path):
     base = repository(tmp_path, {"shop/app.py": APP})
     write(tmp_path, "README.md", "```\n`refund`\n```\n`refund` <!-- atlasx: ignore -->\n")
+    write(tmp_path, "docs/style.md", "Write a name as ``the `refund` of app``.\n")
     # Skipped by the default excludes, as for paths.
     write(tmp_path, "archive/plan.md", "Call `refund`.\n")
     write(tmp_path, "shop/app.py", "")

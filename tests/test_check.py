@@ -76,9 +76,20 @@ def test_a_footnote_is_not_taken_for_a_link(tmp_path):
     write(
         tmp_path,
         "README.md",
-        "A claim.[^1]\n\n[^1]: Some text, and [the guide](docs/gone.md).\n",
+        "A claim.[^1]\n\n[^1]: Some text, and [the guide](docs/gone.md).\n[^2]: Unproved.\n",
     )
     assert found(tmp_path) == [("README.md", 3, "docs/gone.md", "link")]
+
+
+def test_a_line_that_only_starts_as_a_link_definition_is_prose(tmp_path):
+    """GitHub makes no link of one that has more on it than a target and a title."""
+    write(
+        tmp_path,
+        "README.md",
+        "[::1]:8000 is taken, and so is\n[host]: 9000, or more.\n\n"
+        "[a]: gone.md\n[b]: <went.md> 'A title'\n[c]: left.md (Another)  \n",
+    )
+    assert [target for _, _, target, _ in found(tmp_path)] == ["gone.md", "went.md", "left.md"]
 
 
 def test_a_link_out_of_the_repository_is_skipped(tmp_path):
@@ -732,6 +743,25 @@ def test_a_shortened_path_is_skipped(tmp_path):
 
 def test_a_link_written_as_code_is_not_a_link(tmp_path):
     write(tmp_path, "README.md", "Write `[the guide](docs/guide.md)` to link it.\n")
+    assert found(tmp_path) == []
+
+
+def test_what_is_between_more_backticks_shows_how_it_is_written(tmp_path):
+    write(
+        tmp_path,
+        "README.md",
+        "Write ``[`Ledger`](docs/gone.md)`` or ``` a `docs/went.md` ```.\n"
+        "Not ``closed, [so](docs/left.md) and `docs/off.md`.\n",
+    )
+    write(tmp_path, "docs/guide.md")
+    assert found(tmp_path) == [
+        ("README.md", 2, "docs/left.md", "link"),
+        ("README.md", 2, "docs/off.md", "code"),
+    ]
+
+
+def test_what_a_package_manager_installs_is_no_file_of_the_repository(tmp_path):
+    write(tmp_path, "web/docs/guide.md", "`./node_modules/a/b.json` `web/node_modules/.bin/a`\n")
     assert found(tmp_path) == []
 
 

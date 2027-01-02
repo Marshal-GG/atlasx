@@ -50,6 +50,9 @@ Only paths, and names written as code, are read: a name in plain prose is not se
 is not a file, module or name in the code or the docs. So an empty answer always means "none",
 never "not found".
 
+`docs` counts a name between single backticks. What stands between two or more is an example of how
+something is written, and does not count.
+
 ## With a coding agent, over MCP
 
 `atlasx mcp` answers the same questions as an MCP server on standard input and output. It needs

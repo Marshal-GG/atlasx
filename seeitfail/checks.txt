@@ -29,9 +29,70 @@ file: src/atlasx/check.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py
 expect: FAILED tests/test_check.py::test_a_footnote_is_not_taken_for_a_link
 --- old
-_REFERENCE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(<[^>\n]+>|\S+)")
+_REFERENCE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:
 --- new
-_REFERENCE = re.compile(r"^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]+>|\S+)")
+_REFERENCE = re.compile(r"^ {0,3}\[[^\]\n]+\]:
+--- end
+
+=== atlas: a span between more backticks cites nothing
+file: src/atlasx/atlas.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_atlas.py::test_what_is_between_more_backticks_cites_nothing
+expect: FAILED tests/test_atlas.py::test_what_is_between_more_backticks_cites_nothing
+--- old
+            span = (match.group(1) or "").strip()
+--- new
+            span = (match.group(1) or match.group(0).strip("`").split("`")[1]).strip()
+--- end
+
+=== names: a span between more backticks names nothing
+file: src/atlasx/names.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_names.py::test_code_blocks_ignored_lines_and_excluded_docs_are_skipped
+expect: FAILED tests/test_names.py::test_code_blocks_ignored_lines_and_excluded_docs_are_skipped
+--- old
+            if match.group(1) is not None:
+                yield number, match.group(1)
+--- new
+            yield number, match.group(1) or match.group(0).strip("`").split("`")[1]
+--- end
+
+=== a line with more on it than a target and a title is prose
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_a_line_that_only_starts_as_a_link_definition_is_prose
+expect: FAILED tests/test_check.py::test_a_line_that_only_starts_as_a_link_definition_is_prose
+--- old
+(?:\s+[\"'(].*)?\s*$")
+--- new
+")
+--- end
+
+=== a link definition may have a title
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_a_line_that_only_starts_as_a_link_definition_is_prose
+expect: FAILED tests/test_check.py::test_a_line_that_only_starts_as_a_link_definition_is_prose
+--- old
+(?:\s+[\"'(].*)?\s*$")
+--- new
+\s*$")
+--- end
+
+=== a link between two backticks or more is an example
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_what_is_between_more_backticks_shows_how_it_is_written
+expect: FAILED tests/test_check.py::test_what_is_between_more_backticks_shows_how_it_is_written
+--- old
+(?!`)|(``+)(?!`).+?(?<!`)\2(?!`))")
+--- new
+(?!`))")
+--- end
+
+=== what is installed is not looked for
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_check.py::test_what_a_package_manager_installs_is_no_file_of_the_repository
+expect: FAILED tests/test_check.py::test_what_a_package_manager_installs_is_no_file_of_the_repository
+--- old
+    if "node_modules" in parts:
+        return None
+--- new
 --- end
 
 === web links are skipped

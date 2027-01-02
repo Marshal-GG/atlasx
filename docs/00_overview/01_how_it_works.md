@@ -118,7 +118,8 @@ Each of these could look like a missing file without being one, so atlasx does n
 
 - web links, `mailto:` and other links with a scheme, and links to an anchor on the same page;
 - a link whose target is a pattern, such as `docs/*.md`, or a template, such as `{name}.md`;
-- link syntax written as code, which is an example of a link, not a link;
+- link syntax written as code, which is an example of a link, not a link, and anything between two
+  backticks or more, which shows how something is written;
 - a link or a path that leads out of the repository;
 - a path written as code whose first folder is not a folder at the top of the repository, such as
   `path/to/file.py` in an example, or, after `./` or `../`, is not where the dots lead;
@@ -127,7 +128,8 @@ Each of these could look like a missing file without being one, so atlasx does n
   checked;
 - a path written as code with a part that stands for a name of your own, such as `foo`, `baz` or
   `xxx.py`, `NNNN`, `YYYY`, `X.Y` or `PACKAGE_NAME`; `foo-client` and `MIME_TYPE.md` are checked;
-- a path written as code in `.git`, which holds git's own files;
+- a path written as code in `.git`, which holds git's own files, or in `node_modules`, which holds what
+  was installed;
 - a path written as code in a changelog or in release notes, which name files that went on purpose;
   their links are checked. These are the docs whose name starts with `changelog` or `release-notes`,
   and those in a folder named `changelogs`, `release-notes` or `.changeset`;
@@ -138,7 +140,8 @@ Each of these could look like a missing file without being one, so atlasx does n
 - a name such as `owner/name` written as code in the text of a link to the web address of that
   repository;
 - an item of a Rust crate given as the target of a link, such as `tower::ServiceBuilder`;
-- a footnote, such as `[^1]: Some text.`
+- a footnote, such as `[^1]: Some text.`, and a line that only starts as a link definition, such as
+  `[::1]:8000 is taken`.
 
 ## Names, with --since
 

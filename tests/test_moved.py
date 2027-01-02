@@ -73,14 +73,14 @@ def test_a_file_that_a_branch_added_and_moved_is_found(root, capsys):
 def test_a_path_that_git_cannot_be_asked_about_hides_no_other(root, capsys):
     """A page may describe what is not in the repository, and a link may start as no path does."""
     marker = "<!-- atlasx: describes src/app.py ../../elsewhere.py -->\n"
-    commit(root, {"docs/app.md": marker + "[x](/:odd.md)\n", "src/app.py": PLAN})
+    commit(root, {"docs/app.md": marker + "[x](</:(odd).md>)\n", "src/app.py": PLAN})
     move(root, "src/app.py", "src/shop.py")
     commit(root)
     assert main(["check", "--root", str(root)]) == 1
     assert capsys.readouterr().out.splitlines()[:3] == [
         "docs/app.md:1: src/app.py does not exist (now src/shop.py)",
         "docs/app.md:1: ../../elsewhere.py does not exist",
-        "docs/app.md:2: :odd.md does not exist",
+        "docs/app.md:2: :(odd).md does not exist",
     ]
 
 

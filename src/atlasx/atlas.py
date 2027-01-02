@@ -345,7 +345,7 @@ def cited(doc: str, text: str) -> tuple[list[list], list[list]]:
         if "`" not in line:
             continue
         for match in _CODE.finditer(line):
-            span = match.group(1).strip()
+            span = (match.group(1) or "").strip()
             as_path = _span_path(span)
             if as_path is not None:
                 for candidate in _path_candidates(folder, as_path):

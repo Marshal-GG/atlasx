@@ -195,6 +195,27 @@ expect: FAILED tests/test_elsewhere.py::test_paths_of_a_repository_that_is_not_h
 [summary(findings, total, names), *about_pages]
 --- end
 
+=== a word in small letters is no repository's name
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_word_in_small_letters_need_not_be_the_repository_called_so
+expect: FAILED tests/test_elsewhere.py::test_a_word_in_small_letters_need_not_be_the_repository_called_so
+--- old
+                theirs = others.could_have(span, meant)
+--- new
+                theirs = others.could_have(span, about)
+--- end
+
+=== a repository that is called so in small letters is meant by them
+file: src/atlasx/check.py
+cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_a_word_in_small_letters_need_not_be_the_repository_called_so
+expect: FAILED tests/test_elsewhere.py::test_a_word_in_small_letters_need_not_be_the_repository_called_so
+--- old
+            if name.islower()
+            or any(
+--- new
+            if any(
+--- end
+
 === the message names the other repository
 file: src/atlasx/cli.py
 cmd: python -m pytest -q -p no:cacheprovider tests/test_elsewhere.py::test_what_is_missing_from_both_is_said_so

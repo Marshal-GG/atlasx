@@ -169,6 +169,12 @@ def test_web_links_footnotes_and_links_out_of_the_root_are_not_paths(tmp_path):
     assert doc(tmp_path, "README.md")["paths"] == []
 
 
+def test_what_is_between_more_backticks_cites_nothing(tmp_path):
+    write(tmp_path, "README.md", "Write ``[`Ledger.post`](docs/ledger.md)`` in a doc.\n")
+    cited = doc(tmp_path, "README.md")
+    assert (cited["paths"], cited["names"]) == ([], [])
+
+
 def test_a_doc_cites_names_in_code(tmp_path):
     write(
         tmp_path,

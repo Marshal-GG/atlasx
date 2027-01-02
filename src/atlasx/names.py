@@ -536,4 +536,5 @@ def _code_spans(text: str) -> Iterator[tuple[int, str]]:
         if number in fenced or IGNORE_MARKER in line or "`" not in line:
             continue
         for match in _CODE.finditer(line):
-            yield number, match.group(1)
+            if match.group(1) is not None:
+                yield number, match.group(1)

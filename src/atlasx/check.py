@@ -41,10 +41,12 @@ _FENCE_OPEN = re.compile(r"^ *(`{3,}|~{3,})")
 _FENCE_CLOSE = re.compile(r"^ *(`{3,}|~{3,})\s*$")
 _LINK = re.compile(r"!?\[(?P<text>[^\]\n]*)\]\(\s*(?P<to><[^>\n]+>|[^)\s]+)(?:\s+[\"'(][^)\n]*)?\)")
 _DEFINED = re.compile(r"^ {0,3}\[(?!\^)([^\]\n]+)\]:")
-# A footnote, such as "[^1]: Some text", is not a link definition.
-_REFERENCE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(<[^>\n]+>|\S+)")
+# A footnote, such as "[^1]: Some text", is not a link definition, and neither is a line with more
+# on it than a target and a title, such as "[::1]:8000 is taken".
+_REFERENCE = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(<[^>\n]+>|\S+)(?:\s+[\"'(].*)?\s*$")
 _HEADING = re.compile(r"^ {0,3}#")
-_CODE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
+# What is between more backticks than one shows how something is written: it has no first group.
+_CODE = re.compile(r"(?<!`)(?:`([^`\n]+)`(?!`)|(``+)(?!`).+?(?<!`)\2(?!`))")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _PATH = re.compile(r"^(?:\./)?[\w.@+-]+(?:/[\w.@+-]+)+/?$")
 # A part of a path that stands for a name of the reader's own, such as "foo", "xxx.py", "X.Y.Z" or
@@ -242,6 +244,19 @@ class Others:
         """The repositories that [text] names."""
         return [name for name, called in self._called.items() if called.search(text)]
 
+    def meant_in(self, text: str, names: list[str]) -> list[str]:
+        """Those of the [names] that [text] surely speaks of.
+
+        A word in small letters may be no more than that: "resume" need not be a repository that is
+        called Resume.
+        """
+        return [
+            name
+            for name in names
+            if name.islower()
+            or any(not found.group().islower() for found in self._called[name].finditer(text))
+        ]
+
     def absent(self, names: list[str]) -> list[str]:
         """Those of [names] whose folder is not here, as on a machine that has this one alone."""
         return [name for name in names if self._tree(name) is None]
@@ -394,6 +409,8 @@ def check_file(
         about: list[str] | None = None
         for match in _CODE.finditer(line):
             span = match.group(1)
+            if span is None:
+                continue
             path = _code_path(span, tops)
             if path is None and (others is None or "/" not in span):
                 continue
@@ -426,7 +443,8 @@ def check_file(
                     if path is not None:
                         others.not_looked_for[absent[0]] += 1
                     continue
-                theirs = others.could_have(span, about)
+                meant = others.meant_in(_paragraph(lines, number), about)
+                theirs = others.could_have(span, meant)
                 if theirs is not None:
                     add(number, theirs[0], "code", theirs[1])
                     continue
@@ -642,6 +660,9 @@ def _code_path(span: str, tops: set[str]) -> str | None:
     if not _PATH.match(text) or _STANDS_FOR.search(text):
         return None
     parts = text.rstrip("/").split("/")
+    # What a package manager installed is no file of the repository, wherever it put it.
+    if "node_modules" in parts:
+        return None
     if parts[0] in (".", ".."):
         # Allow navigation, but still skip shortened examples such as ./src/.../app.py.
         if any(part.startswith("...") and set(part) == {"."} for part in parts):

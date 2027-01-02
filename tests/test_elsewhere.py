@@ -69,6 +69,17 @@ def test_a_path_only_the_other_repository_could_have_is_checked_too(shop):
     assert missing(shop, "It starts in `apps/desk/stop.py`.\n") == []
 
 
+def test_a_word_in_small_letters_need_not_be_the_repository_called_so(shop):
+    """What it has is found all the same, and nothing is said to be missing from it."""
+    text = "Wait till `docs/refunds.md` and `apps/desk/stop.py` are there, and `docs/gone.md`.\n"
+    assert missing(shop, text) == [(1, "docs/gone.md", "")]
+    called = {"till": "../till"}
+    assert missing(shop, text, **called) == [
+        (1, "apps/desk/stop.py", "till"),
+        (1, "docs/gone.md", "till"),
+    ]
+
+
 def test_a_name_that_is_part_of_a_word_names_no_repository(shop):
     assert missing(shop, "Distilled in `docs/refunds.md`.\n") == [(1, "docs/refunds.md", "")]
 

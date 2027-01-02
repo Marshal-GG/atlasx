@@ -10,6 +10,9 @@ Versions are YEAR.MONTH.PATCH, worked out from the `VERSION` file and the releas
   request (#22).
 - With `--root` in a folder of the repository, `--format github` names each file from the top of the
   repository, so that GitHub shows the annotation on the right one.
+- No longer reported: a line that only starts as a link definition, such as `[::1]:8000 is taken`; a
+  link shown between two backticks or more; a path in `node_modules`; and a path of a repository in
+  `other-repositories` whose name is there only as a word in small letters.
 
 ## 2026.12.10 (2026-12-29)
 
