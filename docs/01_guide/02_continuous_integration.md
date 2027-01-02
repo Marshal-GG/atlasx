@@ -81,6 +81,25 @@ Pinned to a release, such as `v2026.12.5`, the action installs that release from
 branch or a commit, it runs the code that came with it. It installs atlasx with pipx, which
 GitHub's runners already have.
 
+## GitLab CI
+
+In GitLab CI, pass `--format gitlab` and keep the output as a Code Quality report artifact so
+findings appear on merge requests:
+
+```yaml
+docs:
+  image: python:3.12
+  script:
+    - pip install atlasx
+    - atlasx check --format gitlab > gl-code-quality-report.json
+  artifacts:
+    reports:
+      codequality: gl-code-quality-report.json
+```
+
+The report prints `[]` when there are no findings, and the closing summary goes to stderr so the
+JSON file stays valid.
+
 ## Any other CI
 
 ```sh

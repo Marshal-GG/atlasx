@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
 import glob
 import json
 import os
@@ -384,9 +385,12 @@ def main(argv: list[str] | None = None) -> int:
     checking.add_argument("--json", action="store_true", help="print the findings as JSON")
     checking.add_argument(
         "--format",
-        choices=("text", "github"),
+        choices=("text", "github", "gitlab"),
         default="text",
-        help="text (the default), or github for one ::error annotation per finding",
+        help=(
+            "text (the default), github for one ::error annotation per finding, "
+            "or gitlab for a Code Quality JSON report"
+        ),
     )
     indexing = commands.add_parser(
         "index",
@@ -506,8 +510,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _check(args: argparse.Namespace) -> int:
-    if args.json and args.format == "github":
-        print("atlasx: --json cannot be combined with --format github", file=sys.stderr)
+    if args.json and args.format != "text":
+        print(f"atlasx: --json cannot be combined with --format {args.format}", file=sys.stderr)
         return 2
     if args.message is not None and not args.staged:
         print("atlasx: --message goes with --staged", file=sys.stderr)
@@ -590,6 +594,12 @@ def _check(args: argparse.Namespace) -> int:
         for said in excuses:
             print(f"::notice::{_escape_message(said)}")
         print("\n".join([summary(findings, total, names), *unseen, *about_pages]))
+    elif args.format == "gitlab":
+        print(json.dumps(_gitlab_report(every, unadded=known.tree.unadded), indent=2))
+        print(
+            "\n".join([summary(findings, total, names), *unseen, *about_pages]),
+            file=sys.stderr,
+        )
     else:
         palette = colour.for_stream(sys.stdout)
         for doc, line, said in _said(every, palette.missing, known.tree.unadded):
@@ -612,6 +622,30 @@ def _check(args: argparse.Namespace) -> int:
         for said in _where_most_are([finding.doc for finding in (*findings, *(names or ()))]):
             print(said)
     return 1 if every else 0
+
+
+def _gitlab_report(
+    findings: list[Finding | NameFinding | PageFinding],
+    unadded: set[str] | frozenset[str] = frozenset(),
+) -> list[dict]:
+    """[findings] formatted as a GitLab Code Quality report."""
+    report: list[dict] = []
+    seen: Counter[str] = Counter()
+    for finding, (doc, line, said) in zip(findings, _said(findings, unadded=unadded), strict=True):
+        target = getattr(finding, "target", "")
+        key = f"{doc}\0{target}\0{finding.kind}\0{said}"
+        seen[key] += 1
+        fingerprint = hashlib.sha256(f"{key}\0{seen[key]}".encode()).hexdigest()
+        report.append(
+            {
+                "description": said,
+                "check_name": f"atlasx-{finding.kind}",
+                "fingerprint": fingerprint,
+                "severity": "major",
+                "location": {"path": doc, "lines": {"begin": line}},
+            }
+        )
+    return report
 
 
 def _as_dict(finding: Finding | NameFinding | PageFinding) -> dict:
